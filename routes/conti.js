@@ -423,7 +423,13 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
 /** 이 예배의 유튜브 이어 듣기 — 콘티 순서대로 곡마다 올린 링크를 이어서 재생하고(설교 후 찬양은 맨 뒤), 유튜브가 만들어 주는 임시 재생목록(watch_videos)으로도 열 수 있게
  *  (public/js/conti-tools.js 의 [data-cn-yplay] 가 플레이어를 붙임) */
 const YT_MARK = '<svg class="cn-ytmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="5.2" width="18.8" height="13.6" rx="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.2 9.4v5.2l4.6-2.6z" fill="currentColor"/></svg>';
-function ytPlayAllHtml(w, team) {
+/** 그 콘티 곡들을 유튜브 재생목록 하나로 여는 주소 (유튜브가 만들어 주는 임시 재생목록 · 최대 50곡) — 링크 있는 곡이 없으면 '' */
+function ytOpenUrl(w) {
+  const ids = [];
+  [].concat(w.conti || [], w.final || [], w.closing || []).forEach((s) => { const id = youtube.idOf(s['유튜브']); if (id && !ids.includes(id)) ids.push(id); });
+  return !ids.length ? '' : ids.length === 1 ? 'https://www.youtube.com/watch?v=' + ids[0] : 'https://www.youtube.com/watch_videos?video_ids=' + ids.slice(0, 50).join(',');
+}
+function ytPlayAllHtml(w, team, o = {}) {
   const all = [].concat((w.conti || []).map((s, i) => ({ s, k: '콘티', n: i + 1 })), (w.final || []).map((s) => ({ s, k: '설교 후', n: 0 })), (w.closing || []).map((s) => ({ s, k: '폐회송', n: 0 })));
   const items = [];
   all.forEach((x) => { const id = youtube.idOf(x.s['유튜브']); if (id && !items.some((y) => y.id === id)) items.push({ id, t: String(x.s['제목'] || '').trim() || '제목 없음', k: x.k, n: x.n, f: String(x.s['송폼'] || '') }); });     // f — 송폼 태그 단추를 콘티 송폼에 적힌 것으로
@@ -433,7 +439,7 @@ function ytPlayAllHtml(w, team) {
   return `<div class="cn-yplay" data-cn-yplay data-items="${esc(JSON.stringify(items))}" data-team="${esc(team || '')}" data-ytv="${esc(YTFORM_V)}">
     <div class="cn-yplay-bar">
       <button type="button" class="cn-ybig" data-cn-yplay-open aria-expanded="false">${YT_MARK}<span>유튜브 이어 듣기</span><small>${items.length}곡</small></button>
-      <a class="cn-ybig" href="${esc(open)}" target="_blank" rel="noopener" title="유튜브가 한 번에 재생목록으로 열어줘요 (유튜브 앱 · 화면을 꺼도 계속)">${YT_MARK}<span>유튜브에서 한 번에 열기</span></a>
+      ${o.noOpen ? '' : `<a class="cn-ybig" href="${esc(open)}" target="_blank" rel="noopener" title="유튜브가 한 번에 재생목록으로 열어줘요 (유튜브 앱 · 화면을 꺼도 계속)">${YT_MARK}<span>유튜브에서 한 번에 열기</span></a>`}
     </div>
     ${missing ? `<p class="cn-ymiss">링크 없는 ${missing}곡은 빠져요</p>` : ''}
     <div class="cn-yplayer" data-cn-yplayer hidden></div>
@@ -466,11 +472,14 @@ function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media }) {
   const pkgBtn = has ? `<button type="button" class="cn-mini cn-pkgbtn" data-pkg-open data-href="${esc(pkgHref)}" data-title="${esc(scope.event && eventRow ? eventRow['이름'] : week.shortKo(date, true))} 인쇄용 PDF" title="표지 + 곡별 머리말 + 악보 · US Letter 흑백 인쇄용 PDF — 미리보고 다운로드">${ui.icon('download')} 인쇄용 PDF 패키지</button>` : '';
   const kakaoBtn = w.conti.length ? `<button type="button" class="cn-mini cn-kakaobtn" data-cn-kakao>${ui.icon('clipboard')} 카카오톡 콘티 요약 복사</button>` : '';
   const offBtn = `<button type="button" class="cn-mini cn-offbtn" data-cn-offopen data-team="${esc(team)}" data-date="${esc(date)}" data-event="${esc(scope.event)}" aria-expanded="false">${ui.icon('download')} 오프라인용 다운로드</button>`;
-  const yt = ytPlayAllHtml(w, team);
+  const yt = ytPlayAllHtml(w, team, { noOpen: !!stage });
+  // 이 콘티 곡 전체를 유튜브(앱)에서 재생목록으로 — 화면을 꺼도 계속 들을 수 있음. 도구 줄에 따로 한 칸
+  const ytUrl = ytOpenUrl(w);
+  const ytOpenBtn = ytUrl ? `<a class="cn-mini cn-ytopen" href="${esc(ytUrl)}" target="_blank" rel="noopener" title="이 콘티 곡 전체를 유튜브 재생목록으로 열어요 (유튜브 앱 · 화면을 꺼도 계속)">${YT_MARK}<span>유튜브 재생목록</span></a>` : '';
   // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 콘티에서만 · 손님 링크 제외
   const mediaBtn = media && has && !scope.event ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 이 주일 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}"><button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
   if (stage) return `<div class="v13-livebar">${liveBtn}${yt ? `<button type="button" class="v13-livebar-yt" aria-label="유튜브 이어 듣기" title="유튜브 이어 듣기" onclick="var r=this.closest('.pc-target')||document;var b=r.querySelector('.v13-tools [data-cn-yplay-open]');if(b){b.click();var p=r.querySelector('.v13-tools .cn-yplay');if(p)p.scrollIntoView({behavior:'smooth',block:'center'});}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg></button>` : ''}<a class="v13-livebar-rec" href="${`/conti/listen?team=${encodeURIComponent(team)}&${q}`}" aria-label="녹음 듣기" title="녹음">${ui.icon('headphones')}</a></div>
-    <div class="v13-tools">${pkgBtn}${yt}${offBtn}</div>
+    <div class="v13-tools">${pkgBtn}${yt}${ytOpenBtn}${offBtn}</div>
     <!--v13-pline-->
     <details class="v13-more"><summary>더 보기 · 방송팀 화면 · 미디어팀 메일 · 카톡 요약</summary><div class="cn-toolrow">${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details>
     <div class="cn-offpanel" data-cn-offpanel hidden></div>

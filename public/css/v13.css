@@ -2021,3 +2021,8 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .cn-mediaform{display:inline-flex;align-items:center;gap:8px;margin:0;flex-wrap:wrap}
 .cn-mediasent{font-size:12px;color:#5C635F}
 .cn-topmsg{margin:10px 0}
+
+/* 유튜브 재생목록 (도구 줄 한 칸) — 콘티 곡 전체를 유튜브 앱에서 */
+.v13-tools:has(.cn-ytopen){grid-template-columns:repeat(4,minmax(0,1fr))}
+.v13-tools > a.cn-ytopen .cn-ytmark,.cn-ytopen .cn-ytmark{width:22px;height:22px;color:#17201C}
+.cn-toolrow .cn-ytopen{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
