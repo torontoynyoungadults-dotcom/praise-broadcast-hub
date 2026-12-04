@@ -2016,3 +2016,8 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .hm-intro li small { display: block; font-size: 12px; color: #5C6660; margin-top: 2px; }
 .hm-intro-ok { margin-top: 12px; width: 100%; min-height: 46px; border: 1px solid #0F1A16; background: #0F1A16; color: #E2CC97; font: inherit; font-size: 15px; cursor: pointer; }
 .ph-hero-btn.ph-find { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
+
+/* 미디어팀에 메일 보내기 (콘티 도구) */
+.cn-mediaform{display:inline-flex;align-items:center;gap:8px;margin:0;flex-wrap:wrap}
+.cn-mediasent{font-size:12px;color:#5C635F}
+.cn-topmsg{margin:10px 0}

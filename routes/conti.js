@@ -455,7 +455,7 @@ function kakaoFor({ date, scope, eventRow, pinfo, w, byPos, infoMap }) {
 /** 콘티 맨 위 도구 상자 — 예배 콘티 · 연습 콘티가 같이 씀.
  *  ① 라이브 악보(주) · 방송팀 화면  ② 인쇄용 PDF · 카톡 요약 · 오프라인  ③ 유튜브 이어 듣기 · 유튜브에서 한 번에 열기
  *  카톡 · 오프라인 · 이어 듣기 단추는 가장 가까운 .ph-card 안의 칸을 찾아 쓰므로, 한 화면에 여러 개(연습 콘티) 있어도 따로 동작 */
-function contiToolbox({ team, scope, date, eventRow, w, kakao, stage }) {
+function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media }) {
   const q = scope.event ? 'event=' + encodeURIComponent(scope.event) : 'date=' + encodeURIComponent(date);
   const liveHref = `/conti/practice?team=${encodeURIComponent(team)}&${q}`;
   const nSheets = new Set(w.sheets.filter((s) => s['파일링크']).map((s) => s['파일링크'])).size;
@@ -467,14 +467,16 @@ function contiToolbox({ team, scope, date, eventRow, w, kakao, stage }) {
   const kakaoBtn = w.conti.length ? `<button type="button" class="cn-mini cn-kakaobtn" data-cn-kakao>${ui.icon('clipboard')} 카카오톡 콘티 요약 복사</button>` : '';
   const offBtn = `<button type="button" class="cn-mini cn-offbtn" data-cn-offopen data-team="${esc(team)}" data-date="${esc(date)}" data-event="${esc(scope.event)}" aria-expanded="false">${ui.icon('download')} 오프라인용 다운로드</button>`;
   const yt = ytPlayAllHtml(w, team);
+  // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 콘티에서만 · 손님 링크 제외
+  const mediaBtn = media && has && !scope.event ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 이 주일 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}"><button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
   if (stage) return `<div class="v13-livebar">${liveBtn}${yt ? `<button type="button" class="v13-livebar-yt" aria-label="유튜브 이어 듣기" title="유튜브 이어 듣기" onclick="var r=this.closest('.pc-target')||document;var b=r.querySelector('.v13-tools [data-cn-yplay-open]');if(b){b.click();var p=r.querySelector('.v13-tools .cn-yplay');if(p)p.scrollIntoView({behavior:'smooth',block:'center'});}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg></button>` : ''}<a class="v13-livebar-rec" href="${`/conti/listen?team=${encodeURIComponent(team)}&${q}`}" aria-label="녹음 듣기" title="녹음">${ui.icon('headphones')}</a></div>
     <div class="v13-tools">${pkgBtn}${yt}${offBtn}</div>
     <!--v13-pline-->
-    <details class="v13-more"><summary>더 보기 · 방송팀 화면 · 카톡 요약</summary><div class="cn-toolrow">${stageBtn}${kakaoBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details>
+    <details class="v13-more"><summary>더 보기 · 방송팀 화면 · 미디어팀 메일 · 카톡 요약</summary><div class="cn-toolrow">${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details>
     <div class="cn-offpanel" data-cn-offpanel hidden></div>
     <p class="ph-msg cn-toolmsg" data-cn-toolmsg role="status"></p>`;
   return `<div class="ph-livebtns${stage ? '' : ' one'}">${liveBtn}${stageBtn}</div>
-    <div class="cn-toolrow">${pkgBtn}${kakaoBtn}${offBtn}</div>
+    <div class="cn-toolrow">${pkgBtn}${kakaoBtn}${offBtn}${mediaBtn}</div>
     ${yt}
     <div class="cn-offpanel" data-cn-offpanel hidden></div>
     ${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}
@@ -1064,6 +1066,7 @@ router.get('/conti', requireTeam, async (req, res) => {
   const markSongs = songsForMarks(w);                                     // 녹음 플레이어 — 곡 시작 위치 찍기
   const songCtx = { editable: true, roster, byPos, sheets: w.sheets, tagSet, jumps: songJumps(w.recs), refs: w.recs.filter((r) => r['구분'] === '참고'), changed: changedSongs(chg) };
   const kakao = kakaoFor({ date, scope, eventRow, pinfo, w, byPos, infoMap });
+  const media = await mediaInfo(ctx, team, scope);
 
   const content = `
   ${pageShell.hubNav('conti', team)}
@@ -1071,10 +1074,11 @@ router.get('/conti', requireTeam, async (req, res) => {
   ${strip}
   ${scope.event ? '' : bigDate}
   ${dayBanner}
+  ${req.query.msg ? `<p class="ph-msg cn-topmsg" role="status">${esc(String(req.query.msg).slice(0, 200))}</p>` : ''}
   ${changeCard(Object.assign({}, chg, { histHref: histUrl(team, scope) }), team)}
   ${(() => {
     const switcher = teamContext.teamSwitcher(ctx, { keep: scope.event ? { event: scope.event } : { date } });
-    return `<div class="ph-card cn-toolcard">${switcher}${contiToolbox({ team, scope, date, eventRow, w, kakao, stage: true }).replace('<!--v13-pline-->', practice)}</div>`;
+    return `<div class="ph-card cn-toolcard">${switcher}${contiToolbox({ team, scope, date, eventRow, w, kakao, stage: true, media }).replace('<!--v13-pline-->', practice)}</div>`;
   })()}
 
 
@@ -1499,7 +1503,7 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
       const lineupT = await lineupCard(team, scope, byPos, roster, wInfo, t.event ? t.name : '', ctx.isAdmin);
       cards.push(withBack(`<section class="pc-target" id="pc-t-${tIdx}" aria-label="${esc(practiceView.targetName(t))} 콘티"${tIdx === 0 ? '' : ' hidden'}>
         ${changeCard(Object.assign({}, chg, { histHref: hHref }), team)}
-        <div class="ph-card cn-toolcard">${contiToolbox({ team, scope, date: t.date, eventRow, w, kakao, stage: true })}</div>
+        <div class="ph-card cn-toolcard">${contiToolbox({ team, scope, date: t.date, eventRow, w, kakao, stage: true, media: await mediaInfo(ctx, team, scope) })}</div>
         <div class="ph-card top-accent">
           <div class="cn-cardhead"><h2 class="ph-h2">찬양</h2><button type="button" class="v13-addbtn" aria-expanded="false" onclick="var w=this.closest('.ph-card').querySelector('[data-v13-add]');if(!w)return;w.hidden=!w.hidden;this.setAttribute('aria-expanded',String(!w.hidden));this.textContent=w.hidden?'+ 올리기':'닫기';if(!w.hidden)w.scrollIntoView({block:'nearest'})">+ 올리기</button><a class="cn-mini cn-histbtn" href="${esc(hHref)}" title="누가 · 언제 · 무엇을 바꿨는지 · 되돌리기">${ui.icon('clipboard')} 변경기록</a></div>
           <div class="cn-songs">${w.conti.length ? w.conti.map((s, i) => songCard(s, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))).join('') : '<p class="ph-sub">아직 올라온 곡이 없어요.</p>'}</div>
@@ -1618,6 +1622,54 @@ async function makePackage(req, onProgress) {
     return { pdf, name, sig, date, event: scope.event };
   }
 }
+
+/**
+ * 화면 밖에서(자동 메일 등) 그 예배의 악보 PDF 패키지를 만듦 — 콘티 화면의 「PDF 악보」와 같은 것 (팀 필기 포함).
+ * 같은 예배를 10분 안에 또 부르면 만든 것을 다시 씀 (팀원 메일 여러 통 · 미디어팀 메일이 한 번만 만들게).
+ * @returns {Promise<{pdf:Buffer, name:string, sig:string, pages:number}>}
+ */
+const _pkgCache = new Map();
+function buildPackageFor(app, team, scope) {
+  const k = [team, scope.event || '', scope.date || ''].join('|');
+  const hit = _pkgCache.get(k);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.p;
+  const fake = { ctx: { current: team }, query: { date: scope.date || '', event: scope.event || '' }, body: {}, app: app || { get: () => null } };
+  const p = makePackage(fake, () => {}).then(async (r) => {
+    let pages = 0; try { pages = (await require('pdf-lib').PDFDocument.load(r.pdf)).getPageCount(); } catch (e) { /* 쪽수 모름 */ }
+    return Object.assign(r, { pages });
+  });
+  _pkgCache.set(k, { at: Date.now(), p });
+  p.catch(() => _pkgCache.delete(k));
+  return p;
+}
+
+/** 콘티 화면의 「미디어팀에 메일 보내기」 — 받는 주소 · 마지막으로 보낸 때 (손님 · 특별예배는 null) */
+async function mediaInfo(ctx, team, scope) {
+  if (!ctx || !ctx.member || guestAccess.isGuest(ctx.member) || scope.event) return null;
+  try {
+    const mm = require('../lib/mediaMail');
+    const [to, last] = await Promise.all([mm.address(), mm.lastSent(team, scope.date)]);
+    const when = last && last.at ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'America/Toronto', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(last.at)) : '';
+    return { to, last: when };
+  } catch (e) { return null; }
+}
+router.post('/conti/media-mail', requireTeam, async (req, res) => {
+  const b = req.body || {};
+  const team = String(b.team || '').trim();
+  const date = week.normalizeDate(b.date);
+  const back = '/conti?team=' + encodeURIComponent(team) + '&date=' + encodeURIComponent(date);
+  if (!req.ctx.teams.includes(team) || guestAccess.isGuest(req.ctx.member)) return spa.redirect(req, res, back);
+  const me = req.ctx.member, by = whoName(req);
+  // PDF 를 만들고 보내는 데 30초~1분 — 화면은 바로 돌아가고, 끝나면 누른 사람에게 알림
+  require('../lib/mediaMail').sendNow(team, date, by + ' (콘티 화면)').then((r) => {
+    const title = r.sent ? `미디어팀에 ${r.changed ? '[변경] ' : ''}메일을 보냈어요` : '미디어팀 메일을 못 보냈어요';
+    return notify.send(team, { kind: '직접', title, body: r.sent ? `${week.shortKo(date, true)} 콘티 · 악보 PDF ${r.pages}쪽 → ${r.to}` : (r.why || ''), url: back, by: '자동', to: [String(me['이메일'] || '').toLowerCase()] });
+  }).catch((e) => {
+    console.error('[미디어팀 메일 (버튼) 실패]', e && e.message);
+    notify.send(team, { kind: '직접', title: '미디어팀 메일을 못 보냈어요', body: String(e && e.message || ''), url: back, by: '자동', to: [String(me['이메일'] || '').toLowerCase()] }).catch(() => {});
+  });
+  spa.redirect(req, res, back + '&msg=' + encodeURIComponent('미디어팀에 보내는 중이에요 — 악보 PDF를 만드느라 1분쯤 걸려요. 다 보내면 알림이 와요.'));
+});
 
 /** 지금 콘티 · 악보 · 편성 · 연습 상태의 지문 — 확정한 PDF 를 만들 때와 같은지 비교해서 "확정 이후 바뀜"을 알려 줌 */
 function pkgSig({ w, members, pr, times, title, date, team, scope }) {
@@ -2946,6 +2998,7 @@ router.post('/conti/history/reattach', requireTeam, async (req, res) => {
   } catch (e) { console.error('[지운 악보 되살리기 실패]', e && e.message); return done('되살리지 못했어요. 잠시 뒤 다시 해 주세요.'); }
 });
 
+router.buildPackageFor = buildPackageFor;                                         // lib/mediaMail.js · lib/practiceReminder.js 가 메일에 첨부할 PDF 를 만들 때
 module.exports = router;
 module.exports.setLiveNotify = setLiveNotify;
 module.exports.scheduleOf = scheduleOf;
