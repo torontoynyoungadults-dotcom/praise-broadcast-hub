@@ -10,8 +10,9 @@
   function sync(form) {
     var chk = form.querySelector('[data-sheet-hdr]'), btn = form.querySelector('[data-sheet-hdr-crop]');
     var files = form.querySelector('input[type=file]');
-    if (btn) btn.hidden = !(chk && chk.checked && files && files.files && files.files.length);
-    if (!(chk && chk.checked)) { var h = form.querySelector('input[name=crop]'); if (h) h.value = ''; }
+    var on = !!(chk && (chk.type === 'hidden' ? chk.value === '1' : chk.checked));      // 숨은 칸이면 언제나 켜짐 (악보 올리면 자동으로 잘라 머리말)
+    if (btn) btn.hidden = !(on && files && files.files && files.files.length);
+    if (!on) { var h = form.querySelector('input[name=crop]'); if (h) h.value = ''; }
   }
   document.addEventListener('change', function (e) {
     var f = e.target.closest && e.target.closest('form');

@@ -2039,3 +2039,8 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .cn-svfold{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;border:1px solid var(--line-hi,#CFC9BC);background:#FFFFFF;color:#17201C;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer}
 .cn-svfold .cn-chev{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transform:rotate(180deg)}
 .cn-svfold:hover{background:#F3F1EA}
+
+/* 악보 올리기 — 자동 자르기 · 머리말 안내 (예전 「헤더 자동 추가」 체크 자리) */
+.ph-hdrauto{display:flex;align-items:flex-start;gap:6px;margin:2px 0;font-size:13px;line-height:1.5;color:#2F3A35}
+.ph-hdrauto .yi{flex:none;width:16px;height:16px;margin-top:2px}
+.ph-hdrauto small{color:#5C635F}

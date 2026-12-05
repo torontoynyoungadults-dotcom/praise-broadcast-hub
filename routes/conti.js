@@ -408,7 +408,7 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
       <input type="file" name="파일" accept=".pdf,image/*" multiple>
       <input type="text" name="제목" placeholder="제목 (비워 두면 파일 이름이 제목이 돼요)">
       <input type="text" name="링크" placeholder="또는 링크 직접 입력 (파일 대신)">
-      <label class="ph-hdrchk"><input type="checkbox" name="header" value="1" data-sheet-hdr> 헤더 자동 추가 <small>(제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달고, 악보의 제목 · 여백은 자동으로 잘라요. 끄면 올린 그대로)</small></label>
+      <input type="hidden" name="header" value="1" data-sheet-hdr><p class="ph-hdrchk ph-hdrauto">${ui.icon('page')} 올리면 악보 영역만 자동으로 잘라서 맨 위에 제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달아요 <small>(잘린 곳이 이상하면 「자르기 조정」으로 직접 맞추거나, 올린 뒤 「자르기·헤더」에서 다시 할 수 있어요)</small></p>
       <button type="button" class="ph-btn" data-sheet-hdr-crop hidden>${ui.icon('page')} 자르기 조정</button><input type="hidden" name="crop" value="">
       <button class="ph-btn pri" type="submit">올리기</button>
     </form>
@@ -1913,6 +1913,7 @@ router.post('/conti/songs', requireTeam, upload.array('파일', 12), guestGate.a
   try {
     const wf = await webSheetFile(b.url, title);          // 웹에서 찾아 고른 악보 이미지 → PDF 한 개
     if (wf) req.files = (req.files || []).concat([wf]);
+    if (b.header !== '0' && kind !== '폐회송') { try { await headerizeFiles(req, team, scope, sid); } catch (e) { console.error('[악보 헤더 추가 실패 — 원본 그대로 올림]', e.message); } }
     await saveSheetsFrom(req, team, scope, sid, { 'Key': b['Key'] || '', 'BPM': b['BPM'] || '' }, true);
   } catch (e) { console.error('[곡 악보 저장 실패]', e.message); }
   liveNotify(team, scope, 'saveWorshipSong');
@@ -2091,7 +2092,8 @@ router.post('/conti/sheets', requireTeam, upload.array('파일', 12), guestGate.
   const b = req.body || {};
   const team = String(b.team || '').trim();
   const scope = scopeFrom(b);
-  if (b.header === '1') { try { await headerizeFiles(req, team, scope, b['곡ID']); } catch (e) { console.error('[악보 헤더 추가 실패 — 원본 그대로 올림]', e.message); } }
+  // 곡에 올리는 악보는 언제나 악보 영역만 잘라 머리말을 닮 (예전엔 「헤더 자동 추가」를 체크해야 했음 · header=0 이면 원본 그대로)
+  if (b.header !== '0' && b['곡ID']) { try { await headerizeFiles(req, team, scope, b['곡ID']); } catch (e) { console.error('[악보 헤더 추가 실패 — 원본 그대로 올림]', e.message); } }
   const n = await saveSheetsFrom(req, team, scope, b['곡ID']);
   if (n) {
     try {
@@ -2109,7 +2111,7 @@ router.post('/conti/sheets', requireTeam, upload.array('파일', 12), guestGate.
 async function headerizeFiles(req, team, scope, songId) {
   const files = (req.files || []).filter((f) => f && f.buffer && f.buffer.length);
   if (!files.length) return;
-  const rows = (await sheetsDb.readAll('찬양콘티')).filter((r) => r['팀ID'] === team && inScope(r, scope));
+  const rows = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope));
   const row = rows.find((r) => r['ID'] === String(songId || '').trim());
   if (!row) return;
   const s = sheetHeaders.songInfo(rows, row);
@@ -2256,6 +2258,7 @@ router.post('/conti/sheets/fromweb', requireTeam, async (req, res) => {
     const f = await webSheetFile(b.url, b['제목']);
     if (f) {
       req.files = [f];
+      if (b['곡ID']) { try { await headerizeFiles(req, team, scope, b['곡ID']); } catch (e) { console.error('[악보 헤더 추가 실패 — 원본 그대로 올림]', e.message); } }
       if (await saveSheetsFrom(req, team, scope, b['곡ID'], null, false)) {
         liveNotify(team, scope, 'saveSheets');
         const song = b['곡ID'] ? (await sheetsDb.readAll('찬양콘티')).find((r) => r['ID'] === String(b['곡ID']) && r['팀ID'] === team) : null;

@@ -133,7 +133,7 @@ router.get('/admin', requireMember, async (req, res) => {
             <input type="text" name="제목" placeholder="제목 (비워 두면 파일 이름이 제목이 돼요)">
             <input type="text" name="링크" placeholder="또는 링크 직접 입력 (파일 대신)">
             <button type="button" class="ph-btn" data-sheet-search data-pick="1">${ui.icon('search')} 웹에서 악보 찾기</button><span class="ss-picked" hidden></span>
-            <label class="ph-hdrchk"><input type="checkbox" name="header" value="1" data-sheet-hdr> 헤더 자동 추가 <small>(제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달고, 악보의 제목 · 여백은 자동으로 잘라요. 끄면 올린 그대로)</small></label>
+            <input type="hidden" name="header" value="1" data-sheet-hdr><p class="ph-hdrchk ph-hdrauto">${ui.icon('page')} 올리면 악보 영역만 자동으로 잘라서 맨 위에 제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달아요 <small>(잘린 곳이 이상하면 「자르기 조정」으로 직접 맞추거나, 올린 뒤 「자르기·헤더」에서 다시 할 수 있어요)</small></p>
             <button type="button" class="ph-btn" data-sheet-hdr-crop hidden>${ui.icon('page')} 자르기 조정</button><input type="hidden" name="crop" value="">
             <button class="ph-btn pri" type="submit">올리기</button>
           </form>
@@ -431,7 +431,7 @@ router.post('/admin/closing-hymn/sheet', requireMember, upload.array('파일', 1
   const t = team ? await sheetsDb.findOne('찬양팀', '팀명', team) : null;
   if (t) {
     try {
-      if (b.header === '1') await headerizeClosingHymnFiles(req, team);
+      if (b.header !== '0') await headerizeClosingHymnFiles(req, team);                      // 언제나 악보 영역만 잘라 머리말을 닮
       const wf = await S().webSheetFile(b.url, b['제목']);
       if (wf) req.files = (req.files || []).concat([wf]);
       const typed = String(b['제목'] || '').trim();
