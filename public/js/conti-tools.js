@@ -800,6 +800,15 @@
     }).catch(fail);
   }
   document.addEventListener('click', function (e) {
+    var c = e.target && e.target.closest ? e.target.closest('[data-cn-svclose]') : null;
+    if (c) {                                                                     // 펼친 악보 맨 아래 「악보 접기」 — 접고, 그 곡 카드로 돌아감
+      e.preventDefault();
+      var w0 = c.closest('.ph-songsheets'), p0 = w0 && w0.querySelector('[data-cn-svpanel]'), o0 = w0 && w0.querySelector('[data-cn-svopen]');
+      if (p0) p0.hidden = true; if (o0) o0.setAttribute('aria-expanded', 'false');
+      var card = (w0 && (w0.closest('[data-song]') || w0)), r = card.getBoundingClientRect();
+      if (r.top < 0) window.scrollTo({ top: window.scrollY + r.top - 72, behavior: 'smooth' });
+      return;
+    }
     var b = e.target && e.target.closest ? e.target.closest('[data-cn-svopen]') : null; if (!b) return;
     e.preventDefault();
     var wrap = b.closest('.ph-songsheets'), panel = wrap && wrap.querySelector('[data-cn-svpanel]'); if (!panel) return;

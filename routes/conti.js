@@ -391,11 +391,11 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
     const open = liveStore.openHref(f['팀ID'], f['파일링크'], f['쪽'], s['제목'] || f['제목']);
     const del = editable ? `<form method="post" action="/conti/sheets/delete" class="cn-svdel" onsubmit="return confirm('악보를 지울까요?\\n\\n「${jsq(f['제목'] || '악보')}」\\n\\n지운 악보는 변경기록에서 되돌릴 수 있어요.')">
       <input type="hidden" name="__row" value="${f.__row}"><input type="hidden" name="team" value="${esc(f['팀ID'])}">${rowHidden(f)}
-      <button class="ph-row-del" type="submit" title="이 악보 빼기" aria-label="이 악보 빼기">${ui.icon('close')}</button></form>` : '';
+      <button class="cn-svdelbtn" type="submit" title="이 악보를 콘티에서 지워요 (변경기록에서 되돌릴 수 있어요)">악보 삭제</button></form>` : '';
     return `<div class="cn-sv" data-cn-sv data-src="${esc(sheetViewSrc(f))}" data-name="${esc(f['제목'] || '악보')}">
       <div class="cn-svh">
-        <a class="cn-svt" href="${esc(open)}" target="_blank" rel="noopener" title="새 창에서 열기">${ui.icon('page')}<b>${esc(f['제목'] || '악보')}</b>${pages ? `<small>${esc(pages)}쪽</small>` : ''}${mine.length > 1 ? `<small>${i + 1}/${mine.length}</small>` : ''}</a>
-        <span class="cn-svacts">${tools ? annoLink(f) + reformatBtn(f) : ''}${editable && mine.length > 1 ? moveBtns(f, i, mine.length) : ''}${del}</span>
+        <a class="cn-svt" href="${esc(open)}" target="_blank" rel="noopener" title="새 창에서 열기">${ui.icon('page')}<b>${esc(f['제목'] || '악보')}</b>${pages ? `<small>${esc(pages)}쪽</small>` : ''}${mine.length > 1 ? `<small>${i + 1}/${mine.length}</small>` : ''}</a>${del}
+        <span class="cn-svacts">${tools ? annoLink(f) + reformatBtn(f) : ''}${editable && mine.length > 1 ? moveBtns(f, i, mine.length) : ''}</span>
       </div>
       <div class="cn-svpages" data-cn-svpages><p class="cn-svwait">악보 불러오는 중…</p></div>
     </div>`;
@@ -416,7 +416,8 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
   </details>` : '';
   if (!mine.length && !addForm && !extra) return '';
   const btn = mine.length ? `<button type="button" class="cn-svbtn" data-cn-svopen aria-expanded="false">${ui.icon('page')}<span>악보 보기</span><b>${mine.length}</b>${CHEV}</button>` : '';
-  const panel = mine.length ? `<div class="cn-svpanel" data-cn-svpanel hidden>${files}${addForm}</div>` : '';
+  const fold = `<button type="button" class="cn-svfold" data-cn-svclose>${CHEV}<span>악보 접기</span></button>`;
+  const panel = mine.length ? `<div class="cn-svpanel" data-cn-svpanel hidden>${files}${addForm}${fold}</div>` : '';
   return `<div class="ph-songsheets"><div class="cn-acts">${btn}${mine.length ? '' : addForm}${extra || ''}</div>${panel}</div>`;
 }
 
