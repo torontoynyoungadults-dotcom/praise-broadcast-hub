@@ -2044,3 +2044,8 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .ph-hdrauto{display:flex;align-items:flex-start;gap:6px;margin:2px 0;font-size:13px;line-height:1.5;color:#2F3A35}
 .ph-hdrauto .yi{flex:none;width:16px;height:16px;margin-top:2px}
 .ph-hdrauto small{color:#5C635F}
+
+/* 스케줄 — 주일 외 예배(성탄절 등) 펼친 칸의 「이 날 스케줄에서 빼기」 (관리자) */
+.s13-evdel{margin:0;padding:10px 14px 14px;display:flex;justify-content:flex-end}
+.s13-evdel button{min-height:40px;padding:0 14px;border:1px solid #B42318;background:#FFFFFF;color:#B42318;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.s13-evdel button:hover{background:#FDF1EF}

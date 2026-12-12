@@ -160,11 +160,15 @@ router.post('/events/add', requireTeam, async (req, res) => {
 
 router.post('/events/delete', requireTeam, async (req, res) => {
   const b = req.body || {};
-  const team = String(b.team || '').trim();
+  const team = String(b.team || '').trim() || req.ctx.current;
   if (req.ctx.isAdmin) {
-    const row = Number(b.__row);
+    let row = Number(b.__row);
+    // 스케줄 화면에서 지울 때는 행사 ID 로 (줄 번호를 모름)
+    if (!row && b.id) { const r = (await sheetsDb.readAll('특별예배', { fresh: true })).find((x) => x['팀ID'] === team && String(x['ID']) === String(b.id)); row = r ? r.__row : 0; }
     if (row) { try { await sheetsDb.deleteRow('특별예배', row); } catch (e) { console.error('[주일 외 찬양 삭제 실패]', e.message); } }
   }
+  const back = String(b.back || '');
+  if (/^\/schedule(\?[^\s<>"]*)?$/.test(back)) return spa.redirect(req, res, back);
   backTo(req, res, team);
 });
 

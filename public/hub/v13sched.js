@@ -105,7 +105,10 @@
       out += '<article class="s13-row open' + (r.event ? ' ev' : '') + '" id="s13-' + esc(r.key) + '">' + head + '<dl class="s13-grid">' + cells + '</dl>' +
         '<div class="s13-foot"><span>' + (r.off.length ? '안 되는 사람 · ' + r.off.map(function (x) { return esc(shortName(x.name)); }).join(' · ') : '안 되는 사람 없음') + '</span>' +
         (D.canEdit ? '<button type="button" onclick="stPractice(\'' + q(r.key) + '\')">연습일</button>' : '') +
-        '<button type="button" class="u" onclick="goWeek(\'' + q(r.key) + '\')">콘티 보기</button></div></article>';
+        '<button type="button" class="u" onclick="goWeek(\'' + q(r.key) + '\')">콘티 보기</button></div>' +
+        (r.event && D.committee ? '<form method="post" action="/events/delete" class="s13-evdel" onsubmit="return confirm(\'' + q(r.event.name) + ' (' + esc(r.date) + ') 을(를) 스케줄에서 뺄까요?\\n\\n편성 · 콘티 기록은 지워지지 않고, 주일 외 찬양에서 다시 추가하면 돌아와요.\')">' +
+          '<input type="hidden" name="id" value="' + esc(String(r.key).replace(/^ev-/, '')) + '"><input type="hidden" name="back" value="' + esc(location.pathname + location.search) + '">' +
+          '<button type="submit">이 날 스케줄에서 빼기</button></form>' : '') + '</article>';
     });
     return top + '<div class="s13-cards">' + out + (last ? '</section>' : '') + '</div>';
   }
