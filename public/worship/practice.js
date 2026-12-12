@@ -192,6 +192,7 @@
         sheets: list || sheets, songs: songs, ord: ordOf,
         nameSong: function (f) { return guessSong(f.name, songs); },
         mineSong: function (f) { return sheetSongIdx(f); },             // 2026-11 — 나만 보는 악보를 붙여 둔 콘티 곡
+        fileSong: function (f) { return f && typeof f.song === 'number' ? f.song : -1; },   // 2026-12 — 콘티 화면에서 곡에 붙여 올린 악보 (서버가 알려 줌)
         sheetOut: function (f) { var v = typeof S !== 'undefined' && S && S.cfg ? cfgGet('sheetsong', f.id) : null; return !!(v && v.out); },
         pinned: function (i) {                                         // 이 곡에 고른 악보 { id, page } — 설정(팀 · 나만)에서
           var s = songs[i]; if (!s || typeof S === 'undefined' || !S || !S.cfg) return null;
@@ -1184,6 +1185,7 @@
       if (isOutSheet(an, cur)) { var tail = sheets.filter(unatt); return { text: '콘티 밖 · 악보 ' + (tail.indexOf(cur) + 1) + '/' + tail.length, song: -1, out: true }; }
       var si = S.songIdx >= 0 ? S.songIdx : an.rank[cur.id] != null ? an.rank[cur.id] : -1; if (si < 0) return null;
       var list = [], ch = an.chosen[si]; if (ch && (!sheets[ch.idx] || !sheets[ch.idx].mine)) list.push(ch.idx);
+      ((an.seq || [])[si] || []).forEach(function (m) { if (list.indexOf(m.idx) < 0) list.push(m.idx); });      // 2026-12 — 같은 곡의 둘째 · 셋째 악보
       ((an.mine || [])[si] || []).forEach(function (m) { if (list.indexOf(m.idx) < 0) list.push(m.idx); });
       if (!list.length) list.push(S.sheetIdx);                                       // 한 파일에 여러 곡이 든 악보 (쪽마다 곡)
       var k = list.indexOf(S.sheetIdx);

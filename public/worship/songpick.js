@@ -18,6 +18,7 @@
  *    chosen[i]  곡 i 에 쓸 악보 (고른 것 → 곡별 저장 → 직접 연결 → 파일 이름 → 올린 순서) · 없으면 null
  *    rank[id]   그 악보가 "쓰이는" 첫 곡 번호 (어느 곡에도 안 쓰이면 없음)
  *    mine[i]    곡 i 에 붙인 「나만 보는 악보」 [{ idx, id, page:1, how:4 }] — 팀 악보 뒤에 넘김 순서로 (ctx.mineSong(f) → 곡 번호 | -1)
+ *    seq[i]     곡 i 에 붙여 올린 악보가 여럿일 때 쓰는 악보 다음에 이어 넘길 악보들 (ctx.fileSong(f) → 곡 번호 | -1)
  *    alt[id]    "대체 악보" — 어느 곡의 후보이지만 어느 곡에도 안 쓰이는 악보. 값 = 그 곡에서 쓰는 악보의 번호
  *
  * 페이지를 넘겨 악보 끝에 닿으면 다음 "곡의 악보"로 갑니다. 같은 곡의 다른(대체) 악보로 넘어가지 않습니다.
@@ -46,6 +47,7 @@
         else {
           var mp = ctx.manualPage ? ctx.manualPage(f, i) : 0;
           if (mp > 0) { how = 2; pg = mp; }
+          else if (ctx.fileSong && ctx.fileSong(f) === i) { how = 2.5; pg = 1; }   // 콘티 화면에서 이 곡에 붙여 올린 악보
           else if (ctx.nameSong && ctx.nameSong(f) === i) { how = 3; pg = 1; }
         }
       }
@@ -74,9 +76,20 @@
       if (rank[f.id] == null) rank[f.id] = si;
       if (!chosen[si]) chosen[si] = e;
     });
+    /* 2026-12 — 한 곡에 붙여 올린 악보가 여럿이면(악보 2장 등) 모두 그 곡의 악보 — 쓰는 악보 다음에 이어서 넘김 (대체 악보가 아님).
+       쓰는 악보 자체가 그 곡에 붙은 악보일 때만 (다른 악보를 직접 골라 두었으면 예전처럼 나머지는 대체 악보) */
+    var seq = []; for (var qi = 0; qi < songs.length; qi++) seq.push([]);
+    if (ctx.fileSong) for (var si2 = 0; si2 < songs.length; si2++) {
+      var ch2 = chosen[si2]; if (!ch2 || ch2.how === 4 || ctx.fileSong((ctx.sheets || [])[ch2.idx]) !== si2) continue;
+      cands[si2].forEach(function (c) {
+        if (c.id === ch2.id || used[c.id] || ctx.fileSong(ctx.sheets[c.idx]) !== si2) return;
+        used[c.id] = 1; if (rank[c.id] == null) rank[c.id] = si2; seq[si2].push(c);
+      });
+      seq[si2].sort(function (a, b) { return a.idx - b.idx; });
+    }
     var alt = {};
     Object.keys(candOf).forEach(function (id) { if (!used[id]) { var ch = chosen[candOf[id]]; alt[id] = ch ? ch.idx : -1; } });
-    return { cands: cands, chosen: chosen, rank: rank, alt: alt, mine: mine, sheets: ctx.sheets || [] };
+    return { cands: cands, chosen: chosen, rank: rank, alt: alt, mine: mine, seq: seq, sheets: ctx.sheets || [] };
   }
 
   /** 지금 악보(cur)에서 dir(+1 다음 · -1 이전) 쪽으로 가는 "곡 흐름"의 악보 번호 — 없으면 -1.

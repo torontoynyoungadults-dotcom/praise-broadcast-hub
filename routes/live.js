@@ -121,6 +121,9 @@ async function liveData(team, scope, extraId) {
     });
     const item = { id, name: whole ? sheetName(rep, titleById.get(rep['곡ID']) || '') : sheetName(rep, '') };
     if (Object.keys(map).length) item.map = map;
+    // 콘티 화면에서 이 곡에 붙여 올린 악보(쪽 범위 없이 파일 통째) — 라이브 악보가 곡에 바로 묶음.
+    // 한 곡에 악보가 2개 이상이면 모두 그 곡의 악보로 이어서 넘김 (예전엔 둘째부터 「대체 악보」로 보고 건너뛰었음)
+    if (whole && rep['곡ID'] && orderById.has(rep['곡ID'])) item.song = orderById.get(rep['곡ID']);
     list.push(item);
   });
   // 라이브러리에서 연 악보 — 이 예배에 걸려 있지 않은 악보(라이브러리에만 올린 것 · 다른 주의 것)도 맨 앞에 끼워 넣음
