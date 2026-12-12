@@ -440,7 +440,11 @@ function stDay(key) {
     lines + stPracBox(r) +
     (typeof stCalBox === 'function' ? stCalBox(r) : '') +
     stMeBox(r, key, mine) +
-    '<div class="yc-acts"><button class="btn dark" onclick="YC.close();goWeek(\'' + esc(jsq(key)) + '\')">이 날 예배 준비 열기 &rsaquo;</button></div>';
+    '<div class="yc-acts"><button class="btn dark" onclick="YC.close();goWeek(\'' + esc(jsq(key)) + '\')">이 날 예배 준비 열기 &rsaquo;</button></div>' +
+    // 주일 외 예배(성탄절 등) — 관리자는 스케줄에서 뺄 수 있음 (편성 · 콘티 기록은 남음)
+    (r.event && typeof D !== 'undefined' && D && D.committee ? '<form method="post" action="/events/delete" class="s13-evdel" onsubmit="if(!confirm(\'' + esc(jsq(r.event.name)) + ' (' + esc(r.date) + ') 을(를) 스케줄에서 뺄까요?\\n\\n편성 · 콘티 기록은 지워지지 않아요.\'))return false;YC.close();">' +
+      '<input type="hidden" name="id" value="' + esc(String(key).replace(/^ev-/, '')) + '"><input type="hidden" name="back" value="' + esc(location.pathname + location.search) + '">' +
+      '<button type="submit">이 날 스케줄에서 빼기</button></form>' : '');
   YC.sheet(html, {});
 }
 
