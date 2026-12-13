@@ -2049,3 +2049,10 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .s13-evdel{margin:0;padding:10px 14px 14px;display:flex;justify-content:flex-end}
 .s13-evdel button{min-height:40px;padding:0 14px;border:1px solid #B42318;background:#FFFFFF;color:#B42318;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
 .s13-evdel button:hover{background:#FDF1EF}
+
+/* 관리 · 폐회송 연도별 */
+.ch-year{border-top:1px solid #E4E0D6;padding:8px 0}
+.ch-year > summary{cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:40px;font-size:15px}
+.ch-year > summary small{color:#5C635F;font-size:13px}
+.ch-year[open] > summary{margin-bottom:6px}
+.ch-delbtn{min-height:32px;padding:0 10px;border:0;background:#B42318;color:#fff;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}

@@ -228,7 +228,7 @@ async function loadWeek(team, scope) {
 async function ensureClosingHymn(team, scope) {
   if (scope.event) return;
   try {
-    const def = await closingHymn.get(team);
+    const def = await closingHymn.get(team, scope.date);          // 그 주일이 있는 해의 폐회송 (2027년을 안 정했으면 2026년)
     if (!def) return;
     const rows = await sheetsDb.readAll('찬양콘티', { fresh: true });
     const has = rows.some((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
@@ -240,7 +240,7 @@ async function ensureClosingHymn(team, scope) {
       '만든시각': new Date().toISOString(),
     });
     // "관리"에서 미리 올려 둔 기본 악보가 있으면 그대로 복사해 이번 주 곡(sid)에 묶어 둡니다.
-    const defSheets = await closingHymn.getSheets(team);
+    const defSheets = await closingHymn.getSheets(team, scope.date);
     for (const f of defSheets) {
       await sheetsDb.appendRow('악보저장소', {
         'ID': 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope),

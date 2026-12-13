@@ -101,18 +101,29 @@ router.get('/admin', requireMember, async (req, res) => {
       <label class="ph-sub" style="margin:0;">연습 장소 <input type="text" name="place" value="${esc(v.place)}" maxlength="30" placeholder="예: 본당"></label>
       <button class="ph-btn pri" type="submit">저장</button>
     </form>`; }).join('');
-  const chAll = await Promise.all(activeTeams.map((t) => closingHymn.get(t['팀명'])));
-  const chSheetsAll = await Promise.all(activeTeams.map((t) => closingHymn.getSheets(t['팀명'])));
-  const chCards = activeTeams.map((t, i) => { const v = chAll[i] || {}; const sheets = chSheetsAll[i] || [];
-    const sheetList = sheets.map((f, idx) => `<span class="ph-songsheet"><a class="ph-li-link" href="${esc(f['링크'])}" target="_blank" rel="noopener">${ui.icon('page')} ${esc(f['제목'] || '악보')}</a>
+  // 폐회송 — 연도별 (2026년은 그대로, 2027년부터 해마다 따로). 정하지 않은 해는 그 앞 해 곡이 들어감
+  const thisYear = closingHymn.yearOf();
+  const chCards = (await Promise.all(activeTeams.map(async (t) => {
+    const team = t['팀명'];
+    const set = await closingHymn.yearsSet(team);
+    const years = Array.from(new Set([closingHymn.BASE_YEAR, thisYear, thisYear + 1].concat(set))).filter((y) => y >= closingHymn.BASE_YEAR).sort((a, b) => a - b);
+    const blocks = await Promise.all(years.map(async (y) => {
+      const own = set.includes(y);
+      const ry = own ? y : await closingHymn.resolveYear(team, y);
+      const v = (await closingHymn.get(team, y)) || {};
+      const sheets = await closingHymn.getSheets(team, y, true);
+      const yH = `<input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="year" value="${y}">`;
+      const sheetList = sheets.map((f, idx) => `<span class="ph-songsheet"><a class="ph-li-link" href="${esc(f['링크'])}" target="_blank" rel="noopener">${ui.icon('page')} ${esc(f['제목'] || '악보')}</a>
       <form method="post" action="/admin/closing-hymn/sheet/delete" style="display:inline;" onsubmit="return confirm('이 악보를 지울까요?')">
-        <input type="hidden" name="team" value="${esc(t['팀명'])}"><input type="hidden" name="idx" value="${idx}">
-        <button class="ph-row-del" type="submit" title="삭제" aria-label="삭제">${ui.icon('close')}</button>
+        ${yH}<input type="hidden" name="idx" value="${idx}">
+        <button class="ch-delbtn" type="submit">악보 삭제</button>
       </form></span>`).join('');
-    return `<div class="ph-list-item" style="flex-direction:column;align-items:stretch;gap:8px;">
-      <div class="ph-li-title">${esc(t['팀명'])}</div>
+      const status = own ? `<span class="rg-st on">${y}년 곡</span>` : ry ? `<span class="rg-st off">아직 안 정함 · ${ry}년 곡이 들어가요</span>` : '<span class="rg-st off">아직 안 정함</span>';
+      const open = y === (new Date().getMonth() === 11 ? thisYear + 1 : thisYear) ? ' open' : '';
+      return `<details class="ch-year"${open}><summary><b>${y}년</b> ${status}${v['제목'] ? `<small>${esc(v['제목'])}</small>` : ''}</summary>
+      ${own ? '' : `<p class="ph-sub" style="margin:6px 0;">${y}년 폐회송을 아직 정하지 않았어요.${ry ? ` 지금은 ${ry}년 곡(아래에 미리 채워 둠)이 ${y}년 콘티에 들어가요. 바꿔서 저장하면 ${y}년부터 이 곡이 들어가요.` : ''}</p>`}
       <form method="post" action="/admin/closing-hymn" class="ph-inlineform">
-        <input type="hidden" name="team" value="${esc(t['팀명'])}">
+        ${yH}
         <input type="text" name="제목" value="${esc(v['제목'] || '')}" placeholder="곡 제목" maxlength="80" required>
         <div class="ph-inline3">
           <input type="text" name="팀" value="${esc(v['팀'] || '')}" placeholder="원곡팀" maxlength="60">
@@ -122,24 +133,30 @@ router.get('/admin', requireMember, async (req, res) => {
         <input type="text" name="송폼" value="${esc(v['송폼'] || '')}" placeholder="송폼 (예: V1-C-V2-C)" maxlength="120">
         <input type="text" name="유튜브" value="${esc(v['유튜브'] || '')}" placeholder="유튜브 링크 (선택)" maxlength="300">
         <textarea name="비고" rows="2" placeholder="곡 설명 (선택)" maxlength="300">${esc(v['비고'] || '')}</textarea>
-        <button class="ph-btn pri" type="submit">저장</button>
+        <button class="ph-btn pri" type="submit">${y}년 폐회송 저장</button>
       </form>
-      <div class="ph-songsheets">${sheetList}
+      <div class="ph-songsheets">${sheetList}${!sheets.length && !own && ry ? `<p class="ph-sub" style="margin:0;">악보도 정하기 전까지 ${ry}년 악보가 들어가요.</p>` : ''}
         <details class="ph-add ph-songsheet-add">
-          <summary>+ 폐회송 악보 올리기</summary>
+          <summary>+ ${y}년 폐회송 악보 올리기</summary>
           <form method="post" action="/admin/closing-hymn/sheet" enctype="multipart/form-data" class="ph-inlineform">
-            <input type="hidden" name="team" value="${esc(t['팀명'])}">
+            ${yH}
             <input type="file" name="파일" accept=".pdf,image/*" multiple>
             <input type="text" name="제목" placeholder="제목 (비워 두면 파일 이름이 제목이 돼요)">
             <input type="text" name="링크" placeholder="또는 링크 직접 입력 (파일 대신)">
             <button type="button" class="ph-btn" data-sheet-search data-pick="1">${ui.icon('search')} 웹에서 악보 찾기</button><span class="ss-picked" hidden></span>
-            <input type="hidden" name="header" value="1" data-sheet-hdr><p class="ph-hdrchk ph-hdrauto">${ui.icon('page')} 올리면 악보 영역만 자동으로 잘라서 맨 위에 제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달아요 <small>(잘린 곳이 이상하면 「자르기 조정」으로 직접 맞추거나, 올린 뒤 「자르기·헤더」에서 다시 할 수 있어요)</small></p>
+            <input type="hidden" name="header" value="1" data-sheet-hdr><p class="ph-hdrchk ph-hdrauto">${ui.icon('page')} 올리면 악보 영역만 자동으로 잘라서 맨 위에 제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달아요 <small>(${y}년 폐회송을 먼저 저장해 두면 그 곡 정보로 머리말을 달아요)</small></p>
             <button type="button" class="ph-btn" data-sheet-hdr-crop hidden>${ui.icon('page')} 자르기 조정</button><input type="hidden" name="crop" value="">
             <button class="ph-btn pri" type="submit">올리기</button>
           </form>
         </details>
       </div>
-    </div>`; }).join('');
+    </details>`;
+    }));
+    return `<div class="ph-list-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+      <div class="ph-li-title">${esc(team)}</div>
+      ${blocks.join('')}
+    </div>`;
+  }))).join('');
   // 자동 안내 (푸시 + 이메일) — 화요일 연습 · 토요일 주일
   const remMsg = String(req.query.rm || '');
   const remRows = [];
@@ -292,7 +309,7 @@ router.get('/admin', requireMember, async (req, res) => {
 
   <div class="ph-card" id="ad13-conti">
     <h2 class="ph-h2">콘티 기본값 · 폐회송</h2>
-    <p class="ph-sub">축도 직전에 부르는 곡이에요. 보통 1년에 한 번 정도만 바뀌어요 — 여기서 정해두면 매주 콘티에 자동으로 들어가고, 인쇄용 PDF 패키지와 라이브 악보에도 함께 나와요. 악보도 여기서 올려두면 똑같이 매주 따라가요. 어느 한 주만 다르면 그 주의 콘티 화면에서 바로 고치면 돼요.</p>
+    <p class="ph-sub">축도 직전에 부르는 곡이에요. <b>해마다 따로</b> 정해요 — 그 해 주일 콘티에는 그 해 곡이 들어가고, 아직 안 정한 해에는 앞 해 곡이 그대로 들어가요. 여기서 정해두면 매주 콘티에 자동으로 들어가고, 인쇄용 PDF 패키지와 라이브 악보에도 함께 나와요. 악보도 여기서 올려두면 똑같이 매주 따라가요. 어느 한 주만 다르면 그 주의 콘티 화면에서 바로 고치면 돼요.</p>
     <div class="ph-list">${chCards || '<p class="ph-sub">활성 찬양팀이 없어요.</p>'}</div>
   </div>
 
@@ -401,18 +418,20 @@ router.post('/admin/closing-hymn', requireMember, async (req, res) => {
   const team = String(b.team || '').trim();
   const t = team ? await sheetsDb.findOne('찬양팀', '팀명', team) : null;
   if (t && String(b['제목'] || '').trim()) {
-    try { await closingHymn.save(team, { 제목: b['제목'], 팀: b['팀'], Key: b['Key'], BPM: b['BPM'], 송폼: b['송폼'], 유튜브: b['유튜브'], 비고: b['비고'] }); }
+    try { await closingHymn.save(team, { 제목: b['제목'], 팀: b['팀'], Key: b['Key'], BPM: b['BPM'], 송폼: b['송폼'], 유튜브: b['유튜브'], 비고: b['비고'] }, chYear(b)); }
     catch (e) { console.error('[폐회송 저장 실패]', e.message); }
   }
-  spa.redirect(req, res, '/admin');
+  spa.redirect(req, res, '/admin#ad13-conti');
 });
 
 /** 폐회송 기본 악보에 "헤더 자동 추가" — 콘티의 한 곡 전용 악보 올리기와 같지만, 아직 그 주의 곡 줄이 없으니
  *  저장된 폐회송 기본값(제목 · 원곡팀 · Key · BPM · 송폼)으로 머리말을 답니다. */
+/** 폼의 연도 — 없거나 이상하면 2026년(예전 화면 그대로) */
+function chYear(b) { const y = Number((b || {}).year); return y >= closingHymn.BASE_YEAR && y < 2100 ? y : closingHymn.BASE_YEAR; }
 async function headerizeClosingHymnFiles(req, team) {
   const files = (req.files || []).filter((f) => f && f.buffer && f.buffer.length);
   if (!files.length) return;
-  const def = (await closingHymn.get(team)) || {};
+  const def = (await closingHymn.get(team, chYear(req.body))) || {};
   const s = { kind: '폐회송', no: 1, title: def['제목'] || '', team: def['팀'] || '', key: def['Key'] || '', bpm: def['BPM'] || '', form: def['송폼'] || '', note: '' };
   const crops = String((req.body || {}).crop || '').split('|');
   for (let i = 0; i < files.length; i++) {
@@ -443,17 +462,17 @@ router.post('/admin/closing-hymn/sheet', requireMember, upload.array('파일', 1
       }
       const link = String(b['링크'] || '').trim();
       if (!jobs.length && link) jobs.push({ 제목: typed || S().titleFromLink(link), 링크: link });
-      if (jobs.length) await closingHymn.addSheets(team, jobs);
+      if (jobs.length) await closingHymn.addSheets(team, jobs, chYear(b));
     } catch (e) { console.error('[폐회송 악보 저장 실패]', e.message); }
   }
-  spa.redirect(req, res, '/admin');
+  spa.redirect(req, res, '/admin#ad13-conti');
 });
 
 router.post('/admin/closing-hymn/sheet/delete', requireMember, async (req, res) => {
   const b = req.body || {};
   const team = String(b.team || '').trim();
-  if (team) { try { await closingHymn.removeSheet(team, b.idx); } catch (e) { console.error('[폐회송 악보 삭제 실패]', e.message); } }
-  spa.redirect(req, res, '/admin');
+  if (team) { try { await closingHymn.removeSheet(team, b.idx, chYear(b)); } catch (e) { console.error('[폐회송 악보 삭제 실패]', e.message); } }
+  spa.redirect(req, res, '/admin#ad13-conti');
 });
 
 /** 인쇄용 PDF 구글 드라이브 폴더 저장 — 링크에서 폴더 ID 를 꺼내 실제로 열어 보고(쓰기 권한 포함) 저장. 비우면 해제 */
