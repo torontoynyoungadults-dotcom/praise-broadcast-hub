@@ -2056,3 +2056,9 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .ch-year > summary small{color:#5C635F;font-size:13px}
 .ch-year[open] > summary{margin-bottom:6px}
 .ch-delbtn{min-height:32px;padding:0 10px;border:0;background:#B42318;color:#fff;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+
+/* 주일 외 찬양 — 파송찬양(폐회송) 골라 넣기 */
+.cn-chpick{margin:10px 0 4px;display:flex;flex-direction:column;gap:8px}
+.cn-chpick-row{display:flex;flex-wrap:wrap;gap:8px}
+.cn-chpick-row form{margin:0}
+.cn-chpick-row small{color:#5C635F;font-weight:400}

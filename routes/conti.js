@@ -253,32 +253,98 @@ async function backfillClosingAudio(team, year) {
 }
 router.backfillClosingAudio = backfillClosingAudio;
 
-async function ensureClosingHymn(team, scope) {
-  if (scope.event) return;
+/** 폐회송 한 곡을 그 주(또는 행사)에 넣음 — 그 해 기본값(제목 등) + 기본 악보 + 참고 음원(MP3). 넣은 곡 ID */
+async function insertClosing(team, scope, year, order) {
+  const def = await closingHymn.get(team, year);
+  if (!def) return '';
+  const sid = 'C' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+  await sheetsDb.appendRow('찬양콘티', {
+    'ID': sid, '팀ID': team, ...scopeFields(scope), '구분': '폐회송', '순서': order || 1,
+    '제목': def['제목'], '팀': def['팀'], 'Key': def['Key'], '유튜브': def['유튜브'], '송폼': def['송폼'], 'BPM': def['BPM'], '비고': def['비고'],
+    '만든시각': new Date().toISOString(),
+  });
+  // 관리에서 올려 둔 폐회송(파송찬양) 참고 음원(MP3) — 이 주의 참고 음원으로 (라이브 악보에서 키 바꿔 듣기)
+  await addClosingAudio(team, scope, def['제목'], await closingHymn.getAudio(team, year));
+  // "관리"에서 미리 올려 둔 기본 악보가 있으면 그대로 복사해 이 곡(sid)에 묶어 둡니다.
+  for (const f of await closingHymn.getSheets(team, year)) {
+    await sheetsDb.appendRow('악보저장소', {
+      'ID': 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope),
+      '제목': f['제목'], '파일링크': f['링크'], '올린사람': '관리(폐회송 기본 악보)', '올린시각': new Date().toISOString(), '곡ID': sid,
+    });
+  }
+  return sid;
+}
+/** 자동으로 넣은 폐회송 곡과 그 악보 · 참고 음원을 뺌 (새해 곡으로 바꿀 때) */
+async function removeAutoClosing(team, scope, row) {
+  const sheets = (await sheetsDb.readAll('악보저장소', { fresh: true })).filter((f) => f['팀ID'] === team && String(f['곡ID']) === String(row['ID']) && String(f['올린사람'] || '') === '관리(폐회송 기본 악보)');
+  if (sheets.length) await sheetsDb.deleteRows('악보저장소', sheets.map((f) => f.__row));
+  const recs = (await sheetsDb.readAll('녹음', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '참고' && String(r['제목']) === String(row['제목']) && String(r['올린사람'] || '') === '관리(폐회송 참고 음원)');
+  if (recs.length) await sheetsDb.deleteRows('녹음', recs.map((r) => r.__row));
+  const cur = (await sheetsDb.readAll('찬양콘티', { fresh: true })).find((r) => String(r['ID']) === String(row['ID']) && r['팀ID'] === team);
+  if (cur) await sheetsDb.deleteRow('찬양콘티', cur.__row);
+}
+/** 송구영신(12/31) — 그 해와 다음 해 폐회송을 둘 다 */
+const isNewYearEve = (scope, eventRow) => /-12-31$/.test(String(scope.date || '')) || /송구영신/.test(String((eventRow && eventRow['이름']) || ''));
+
+/** 폐회송 — "관리"에서 정해 둔 기본값을 이번 주 콘티에 아직 없으면 자동으로 넣어 둡니다.
+ *  · 주일: 그 해 폐회송 한 곡. 해마다 다름 (2027년을 안 정했으면 2026년 곡).
+ *    오늘 이후 주일에 앞 해 곡이 자동으로 들어가 있는데 그 해 곡을 새로 정했으면 → 새 곡으로 바꿔 넣음 (그 주에서 직접 고친 곡은 그대로)
+ *  · 송구영신(12/31 행사): 그 해와 다음 해 폐회송을 둘 다 (2026 · 2027)
+ *  · 그 밖의 주일 외 찬양(행사): 자동으로 넣지 않음 — 콘티 화면에서 이미 있는 폐회송 중에 골라 넣음 (closingPickerHtml) */
+async function ensureClosingHymn(team, scope, eventRow) {
   try {
+    const rows = await sheetsDb.readAll('찬양콘티', { fresh: true });
+    const mine = rows.filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
+    if (scope.event) {
+      if (mine.length || !isNewYearEve(scope, eventRow)) return;
+      const y = closingHymn.yearOf(scope.date);
+      const a = await closingHymn.get(team, y), b = await closingHymn.get(team, y + 1);
+      if (a) await insertClosing(team, scope, y, 1);
+      if (b && (!a || b['제목'] !== a['제목'])) await insertClosing(team, scope, y + 1, 2);
+      return;
+    }
     const def = await closingHymn.get(team, scope.date);          // 그 주일이 있는 해의 폐회송 (2027년을 안 정했으면 2026년)
     if (!def) return;
-    const rows = await sheetsDb.readAll('찬양콘티', { fresh: true });
-    const has = rows.some((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
-    if (has) return;
-    const sid = 'C' + Date.now().toString(36);
-    await sheetsDb.appendRow('찬양콘티', {
-      'ID': sid, '팀ID': team, ...scopeFields(scope), '구분': '폐회송', '순서': 1,
-      '제목': def['제목'], '팀': def['팀'], 'Key': def['Key'], '유튜브': def['유튜브'], '송폼': def['송폼'], 'BPM': def['BPM'], '비고': def['비고'],
-      '만든시각': new Date().toISOString(),
-    });
-    // 관리에서 올려 둔 폐회송(파송찬양) 참고 음원(MP3) — 이 주의 참고 음원으로 (라이브 악보에서 키 바꿔 듣기)
-    await addClosingAudio(team, scope, def['제목'], await closingHymn.getAudio(team, scope.date));
-    // "관리"에서 미리 올려 둔 기본 악보가 있으면 그대로 복사해 이번 주 곡(sid)에 묶어 둡니다.
-    const defSheets = await closingHymn.getSheets(team, scope.date);
-    for (const f of defSheets) {
-      await sheetsDb.appendRow('악보저장소', {
-        'ID': 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope),
-        '제목': f['제목'], '파일링크': f['링크'], '올린사람': '관리(폐회송 기본 악보)', '올린시각': new Date().toISOString(), '곡ID': sid,
-      });
+    if (!mine.length) { await insertClosing(team, scope, scope.date, 1); return; }
+    // 새해 곡을 나중에 정한 경우 — 앞 해 곡이 자동으로 들어가 있던 앞으로의 주일만 새 곡으로
+    if (mine.length === 1 && String(scope.date) >= week.todayStr() && mine[0]['제목'] !== def['제목']) {
+      const others = new Set();
+      for (const y of await closingHymn.yearsSet(team)) { const d = await closingHymn.get(team, y); if (d && d['제목'] !== def['제목']) others.add(d['제목']); }
+      if (others.has(mine[0]['제목'])) { await removeAutoClosing(team, scope, mine[0]); await insertClosing(team, scope, scope.date, 1); }
     }
   } catch (e) { console.error('[폐회송 자동 추가 실패]', e.message); }
 }
+
+/** 주일 외 찬양(행사) 콘티 — 이미 정해 둔 폐회송(해마다) 중에 골라 넣기. 이미 들어간 곡은 빼고 보여 줌 */
+async function closingPickerHtml(team, scope, w) {
+  if (!scope.event) return '';
+  try {
+    const have = new Set((w.closing || []).map((r) => String(r['제목'] || '')));
+    const opts = [];
+    for (const y of await closingHymn.yearsSet(team)) { const d = await closingHymn.get(team, y); if (d && !opts.some((o) => o.t === d['제목'])) opts.push({ y, t: d['제목'], k: d['Key'] || '' }); }
+    const left = opts.filter((o) => !have.has(o.t));
+    if (!left.length) return '';
+    const h = `<input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}`;
+    return `<div class="cn-chpick"><span class="cn-lab">파송찬양 골라 넣기 <small>관리에서 정해 둔 해마다의 폐회송 — 악보 · MP3도 같이 들어가요</small></span><div class="cn-chpick-row">${left.map((o) => `<form method="post" action="/conti/closing/add">${h}<input type="hidden" name="year" value="${o.y}"><button type="submit" class="cn-mini">+ ${o.y}년 · ${esc(o.t)}${o.k ? ` <small>${esc(o.k)}</small>` : ''}</button></form>`).join('')}</div></div>`;
+  } catch (e) { return ''; }
+}
+router.post('/conti/closing/add', requireTeam, async (req, res) => {
+  const b = req.body || {};
+  const team = String(b.team || '').trim();
+  const scope = scopeFrom(b);
+  if (req.ctx.teams.includes(team) && !guestAccess.isGuest(req.ctx.member)) {
+    try {
+      const y = Number(b.year) || closingHymn.yearOf(scope.date);
+      const def = await closingHymn.get(team, y);
+      const rows = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
+      if (def && !rows.some((r) => r['제목'] === def['제목'])) {
+        const sid = await insertClosing(team, scope, y, rows.length + 1);
+        if (sid) { contiLog.log(contiLog.addEntry(team, whoName(req), scope, Object.assign({ 'ID': sid, '구분': '폐회송' }, def))).catch(() => {}); liveNotify(team, scope, 'saveWorshipSongs'); sheetHeaders.queue(team, scope, liveNotify); }
+      }
+    } catch (e) { console.error('[파송찬양 골라 넣기 실패]', e.message); }
+  }
+  backTo(req, res, team, scope);
+});
 
 /* 솔로 칸은 없앴습니다 (입력 · 표시 모두). 시트의 '솔로' 열은 옛 기록 때문에 그대로 두고 새로 적지 않습니다. */
 
@@ -1059,8 +1125,9 @@ router.get('/conti', requireTeam, async (req, res) => {
   const date = eventRow ? eventRow['날짜'] : week.normalizeDate(req.query.date);
   const scope = { event: eventRow ? eventRow['ID'] : '', date };
 
-  await ensureClosingHymn(team, scope);
+  await ensureClosingHymn(team, scope, eventRow);
   const w = await loadWeek(team, scope);
+  const chPick = await closingPickerHtml(team, scope, w);
   const chg = await contiLog.changesSince(team, whoName(req), contiLog.keyOf(scope)).catch(() => ({ first: false, items: [] }));   // 내가 마지막으로 본 뒤 바뀐 것 (보면 확인 시각이 갱신됨)
 
   let dayBanner = '';
@@ -1146,6 +1213,7 @@ router.get('/conti', requireTeam, async (req, res) => {
     <h2 class="ph-h2">폐회송</h2>
     <p class="ph-sub">축도 직전에 부르는 곡이에요. "관리"에서 기본값을 정해두면 매주 자동으로 들어가요 — 이번 주만 다르면 아래에서 고쳐 주세요.</p>
     <div class="cn-songs">${w.closing.length ? w.closing.map((s) => songCard(s, Object.assign({ index: 1, kind: '폐회송' }, songCtx))).join('') : '<p class="ph-sub">아직 없어요. "관리"에서 폐회송을 정해주세요. 한 곡만 올릴 수 있어요.</p>'}</div>
+    ${chPick}
     ${w.closing.length ? '' : songForm('폐회송', team, scope, roster, byPos, null)}
   </div>
 
@@ -1513,7 +1581,9 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
     for (const t of cur.targets) {
       const scope = { event: t.event, date: t.date };
       const eventRow = t.event ? await specialServiceById(team, t.event) : null;
+      await ensureClosingHymn(team, scope, eventRow);
       const w = await loadWeek(team, scope);
+      const chPick = await closingPickerHtml(team, scope, w);
       const { byPos, roster, infoMap: wInfo } = await weekAssignments(team, scope);
       const pinfo = await practiceInfo(team, scope, t.date);
       const tagSet = ALL_POSITIONS.concat(roster).sort((a, b) => b.length - a.length);
@@ -1553,7 +1623,7 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
           ${afterRowsHtml(w)}
           <details class="v13-more v13-after-edit"><summary>말씀 후 곡 올리기 · 고치기</summary>
             <div class="ph-card"><h2 class="ph-h2">설교 후 찬양</h2><div class="cn-songs">${w.final.map((s) => songCard(s, Object.assign({ index: 1, kind: '결단' }, songCtx))).join('')}</div>${w.final.length ? '' : sameAsHtml(team, scope, w.conti) + songForm('결단', team, scope, roster, byPos, null)}</div>
-            <div class="ph-card"><h2 class="ph-h2">폐회송</h2><div class="cn-songs">${w.closing.map((s) => songCard(s, Object.assign({ index: 1, kind: '폐회송' }, songCtx))).join('')}</div>${w.closing.length ? '' : songForm('폐회송', team, scope, roster, byPos, null)}</div>
+            <div class="ph-card"><h2 class="ph-h2">폐회송</h2><div class="cn-songs">${w.closing.map((s) => songCard(s, Object.assign({ index: 1, kind: '폐회송' }, songCtx))).join('')}</div>${chPick}${w.closing.length ? '' : songForm('폐회송', team, scope, roster, byPos, null)}</div>
           </details>
         </section>
         ${lineupT.replace(/<\/div>\s*$/, `${away.length ? `<p class="lu-guests pc-away">연습 불참 · ${esc(away.map((x) => x.name).join(', '))}</p>` : ''}</div>`)}
@@ -1601,7 +1671,7 @@ async function makePackage(req, onProgress) {
     const eventRow = await specialServiceById(team, String(req.query.event || '').trim());
     const date = eventRow ? eventRow['날짜'] : week.normalizeDate(req.query.date);
     const scope = { event: eventRow ? eventRow['ID'] : '', date };
-    await ensureClosingHymn(team, scope);
+    await ensureClosingHymn(team, scope, eventRow);
     const w = await loadWeek(team, scope);
     const { byPos, infoMap } = await weekAssignments(team, scope);
     const pinfo = await practiceInfo(team, scope, date);
