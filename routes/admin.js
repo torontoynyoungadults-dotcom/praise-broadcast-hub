@@ -11,6 +11,7 @@ const timeSettings = require('../lib/timeSettings');
 const closingHymn = require('../lib/closingHymn');
 const guestLink = require('../lib/guestLink');
 const upload = require('../lib/upload');
+const week = require('../lib/weekUtil');                 // 폐회송 MP3 — 오늘 이후 주일
 const driveStore = require('../lib/driveStore');
 const pkgPdf = require('../lib/pkgPdf');
 const sheetSearch = require('../lib/sheetSearch');
@@ -112,6 +113,8 @@ router.get('/admin', requireMember, async (req, res) => {
       const ry = own ? y : await closingHymn.resolveYear(team, y);
       const v = (await closingHymn.get(team, y)) || {};
       const sheets = await closingHymn.getSheets(team, y, true);
+      const audio = await closingHymn.getAudio(team, y, true);
+      const audioFb = !own && !audio.length && ry ? await closingHymn.getAudio(team, y) : [];
       const yH = `<input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="year" value="${y}">`;
       const sheetList = sheets.map((f, idx) => `<span class="ph-songsheet"><a class="ph-li-link" href="${esc(f['링크'])}" target="_blank" rel="noopener">${ui.icon('page')} ${esc(f['제목'] || '악보')}</a>
       <form method="post" action="/admin/closing-hymn/sheet/delete" style="display:inline;" onsubmit="return confirm('이 악보를 지울까요?')">
@@ -146,6 +149,22 @@ router.get('/admin', requireMember, async (req, res) => {
             <button type="button" class="ph-btn" data-sheet-search data-pick="1">${ui.icon('search')} 웹에서 악보 찾기</button><span class="ss-picked" hidden></span>
             <input type="hidden" name="header" value="1" data-sheet-hdr><p class="ph-hdrchk ph-hdrauto">${ui.icon('page')} 올리면 악보 영역만 자동으로 잘라서 맨 위에 제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달아요 <small>(${y}년 폐회송을 먼저 저장해 두면 그 곡 정보로 머리말을 달아요)</small></p>
             <button type="button" class="ph-btn" data-sheet-hdr-crop hidden>${ui.icon('page')} 자르기 조정</button><input type="hidden" name="crop" value="">
+            <button class="ph-btn pri" type="submit">올리기</button>
+          </form>
+        </details>
+      </div>
+      <div class="ph-songsheets ch-audio">
+        ${audio.map((a, idx) => `<span class="ph-songsheet"><a class="ph-li-link" href="${esc(a['링크'])}" target="_blank" rel="noopener">${ui.icon('headphones')} ${esc(a['제목'] || '참고 음원')}</a>
+          <form method="post" action="/admin/closing-hymn/audio/delete" style="display:inline;" onsubmit="return confirm('이 MP3를 지울까요? 앞으로 올 주일 콘티에서도 빠져요.')">${yH}<input type="hidden" name="idx" value="${idx}"><button class="ch-delbtn" type="submit">MP3 삭제</button></form></span>`).join('')}
+        ${audioFb.length ? `<p class="ph-sub" style="margin:0;">MP3도 정하기 전까지 ${ry}년 것(${audioFb.length}개)이 들어가요.</p>` : ''}
+        <details class="ph-add ph-songsheet-add">
+          <summary>+ ${y}년 폐회송(파송찬양) MP3 올리기</summary>
+          <form method="post" action="/admin/closing-hymn/audio" enctype="multipart/form-data" class="ph-inlineform">
+            ${yH}
+            <input type="file" name="파일" accept="audio/*,.mp3,.m4a,.wav,.aac">
+            <input type="text" name="제목" placeholder="이름 (비워 두면 파일 이름)">
+            <input type="text" name="링크" placeholder="또는 MP3 링크 직접 입력 (파일 대신)">
+            <p class="ph-sub" style="margin:0;">올리면 매주 콘티의 폐회송 곡에 「참고 음원」으로 같이 들어가요 — 라이브 악보에서 유튜브 옆 「참고 음원」으로, 바꾼 키로 들을 수 있어요. 이미 만들어진 앞으로의 주일에도 바로 붙어요.</p>
             <button class="ph-btn pri" type="submit">올리기</button>
           </form>
         </details>
@@ -464,6 +483,42 @@ router.post('/admin/closing-hymn/sheet', requireMember, upload.array('파일', 1
       if (!jobs.length && link) jobs.push({ 제목: typed || S().titleFromLink(link), 링크: link });
       if (jobs.length) await closingHymn.addSheets(team, jobs, chYear(b));
     } catch (e) { console.error('[폐회송 악보 저장 실패]', e.message); }
+  }
+  spa.redirect(req, res, '/admin#ad13-conti');
+});
+
+/** 폐회송(파송찬양) 참고 음원 MP3 — 녹음처럼 R2 에 올려 두고 그 해 기본값에 저장 → 매주 콘티 참고 음원으로 */
+router.post('/admin/closing-hymn/audio', requireMember, require('../lib/recIngest').big.single('파일'), async (req, res) => {
+  const b = req.body || {};
+  const team = String(b.team || '').trim();
+  const t = team ? await sheetsDb.findOne('찬양팀', '팀명', team) : null;
+  if (t) {
+    try {
+      const recIngest = require('../lib/recIngest');
+      let link = String(b['링크'] || '').trim();
+      if (req.file) link = await recIngest.store(req.file);
+      const title = String(b['제목'] || '').trim() || (req.file ? String(req.file.originalname || '').replace(/\.[A-Za-z0-9]{2,5}$/, '').replace(/_+/g, ' ').trim().slice(0, 80) : '') || '참고 음원';
+      if (link) {
+        await closingHymn.addAudio(team, [{ 제목: title, 링크: link }], chYear(b));
+        await require('./conti').backfillClosingAudio(team, chYear(b));
+      }
+    } catch (e) { console.error('[폐회송 MP3 저장 실패]', e.message); }
+  }
+  spa.redirect(req, res, '/admin#ad13-conti');
+});
+router.post('/admin/closing-hymn/audio/delete', requireMember, async (req, res) => {
+  const b = req.body || {};
+  const team = String(b.team || '').trim();
+  if (team) {
+    try {
+      const gone = await closingHymn.removeAudio(team, b.idx, chYear(b));
+      if (gone && gone['링크']) {                       // 앞으로 올 주일에 자동으로 붙여 둔 것도 뺌 (지난 주일 기록은 그대로)
+        const today = week.todayStr();
+        const rows = (await sheetsDb.readAll('녹음', { fresh: true })).filter((r) => r['팀ID'] === team && r['구분'] === '참고' && String(r['링크']) === gone['링크']
+          && String(r['올린사람'] || '') === '관리(폐회송 참고 음원)' && String(r['날짜'] || '') >= today);
+        if (rows.length) await sheetsDb.deleteRows('녹음', rows.map((r) => r.__row));
+      }
+    } catch (e) { console.error('[폐회송 MP3 삭제 실패]', e.message); }
   }
   spa.redirect(req, res, '/admin#ad13-conti');
 });

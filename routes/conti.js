@@ -225,6 +225,34 @@ async function loadWeek(team, scope) {
 /** 폐회송 — "관리"에서 정해 둔 기본값을 이번 주 콘티에 아직 없으면 자동으로 넣어 둡니다.
  *  한 번 들어간 뒤로는(이미 있으면) 다시 넣지 않아서, 그 주만 따로 고쳐도(또는 1년에 한 번 바뀌어도) 다음 주엔 다시 기본값으로 돌아옵니다.
  *  주일 외 찬양(행사)은 순서가 달라질 수 있어 자동으로 넣지 않습니다. */
+/** 폐회송 참고 음원을 그 주 녹음 탭에 (이미 같은 링크가 있으면 건너뜀). 참고 음원은 제목으로 곡을 찾으니 제목 = 폐회송 제목 */
+async function addClosingAudio(team, scope, title, list) {
+  if (!list || !list.length || !title) return 0;
+  const have = new Set((await sheetsDb.readAll('녹음', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '참고').map((r) => String(r['링크'])));
+  let n = 0;
+  for (const a of list) {
+    if (have.has(a['링크'])) continue;
+    await sheetsDb.appendRow('녹음', { 'ID': 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope),
+      '구분': '참고', '제목': title, '링크': a['링크'], '올린사람': '관리(폐회송 참고 음원)', '올린시각': new Date().toISOString() });
+    n++;
+  }
+  return n;
+}
+/** 관리에서 폐회송 MP3 를 올리면 — 그 해에 폐회송이 이미 들어가 있는 오늘 이후 주일들에도 바로 붙임 */
+async function backfillClosingAudio(team, year) {
+  const today = week.todayStr();
+  const rows = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && r['구분'] === '폐회송' && !r['행사ID']
+    && String(r['날짜'] || '') >= today && String(r['날짜'] || '').slice(0, 4) === String(year));
+  let n = 0;
+  for (const r of rows) {
+    const scope = { event: '', date: String(r['날짜']) };
+    if ((await closingHymn.resolveYear(team, scope.date)) !== Number(year)) continue;   // 그 주일이 다른 해 값을 쓰면 건너뜀
+    n += await addClosingAudio(team, scope, String(r['제목'] || ''), await closingHymn.getAudio(team, scope.date));
+  }
+  return n;
+}
+router.backfillClosingAudio = backfillClosingAudio;
+
 async function ensureClosingHymn(team, scope) {
   if (scope.event) return;
   try {
@@ -239,6 +267,8 @@ async function ensureClosingHymn(team, scope) {
       '제목': def['제목'], '팀': def['팀'], 'Key': def['Key'], '유튜브': def['유튜브'], '송폼': def['송폼'], 'BPM': def['BPM'], '비고': def['비고'],
       '만든시각': new Date().toISOString(),
     });
+    // 관리에서 올려 둔 폐회송(파송찬양) 참고 음원(MP3) — 이 주의 참고 음원으로 (라이브 악보에서 키 바꿔 듣기)
+    await addClosingAudio(team, scope, def['제목'], await closingHymn.getAudio(team, scope.date));
     // "관리"에서 미리 올려 둔 기본 악보가 있으면 그대로 복사해 이번 주 곡(sid)에 묶어 둡니다.
     const defSheets = await closingHymn.getSheets(team, scope.date);
     for (const f of defSheets) {
