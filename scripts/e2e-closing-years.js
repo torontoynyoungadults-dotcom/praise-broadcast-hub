@@ -30,6 +30,11 @@ require.cache[sheetsDbPath] = { id: sheetsDbPath, filename: sheetsDbPath, loaded
   deleteRows: async (tab, rows) => { rows.slice().sort((a, b) => b - a).forEach((row) => rowsOf(tab).splice(row - 2, 1)); return {}; },
   invalidate: () => {}, folderId: () => 'FOLDER', getSetting: async (k, f) => f,
 }, { get: (t, k) => (k in t ? t[k] : async () => null) }) };
+const FILES = { '/sheet/AAAAAAAAAAAA': require('fs').existsSync('/tmp/a.pdf') ? require('fs').readFileSync('/tmp/a.pdf') : null };
+const fbPath = require.resolve(path.join(ROOT, 'lib/fileBytes'));
+require.cache[fbPath] = { id: fbPath, filename: fbPath, loaded: true, exports: { get: async (l) => FILES[l] || null } };
+const dsPath = require.resolve(path.join(ROOT, 'lib/driveStore'));
+require.cache[dsPath] = { id: dsPath, filename: dsPath, loaded: true, exports: new Proxy({ uploadPublic: async (f, file) => { const l = '/sheet/NEW' + Object.keys(FILES).length + 'XXXXXXXX'; FILES[l] = file.buffer; return l; } }, { get: (t, k) => (k in t ? t[k] : async () => '') }) };
 const gaPath = require.resolve(path.join(ROOT, 'lib/googleAuth'));
 require.cache[gaPath] = { id: gaPath, filename: gaPath, loaded: true, exports: new Proxy({ serviceAuth: () => ({ getAccessToken: async () => ({ token: 'fake' }) }) }, { get: (t, k) => (k in t ? t[k] : () => ({})) }) };
 const tcPath = require.resolve(path.join(ROOT, 'lib/teamContext'));
@@ -60,6 +65,17 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   ok(!/2027년 · 주의 은혜라/.test(h3) && /2026년 · 축복합니다/.test(h3), '넣은 곡은 단추에서 빠짐');
   r = await fetch(BASE + '/conti?team=Kairos&date=2026-12-27'); await r.text();
   ok(JSON.stringify(cl((x) => x['날짜'] === '2026-12-27' && !x['행사ID'])) === '["축복합니다"]', '2026 주일은 2026 곡');
+  // 예전에 머리말째 복사된 폐회송 악보 — 다음 해 곡으로 머리말 다시
+  if (FILES['/sheet/AAAAAAAAAAAA']) {
+    rowsOf('찬양콘티').push({ ID: 'C27', 팀ID: 'Kairos', 날짜: '2027-01-10', 행사ID: '', 구분: '폐회송', 순서: 1, 제목: '주의 은혜라', Key: 'D', 송폼: 'V-C' });
+    rowsOf('악보저장소').push({ ID: 'F27', 팀ID: 'Kairos', 날짜: '2027-01-10', 행사ID: '', 곡ID: 'C27', 제목: 'a', 파일링크: '/sheet/AAAAAAAAAAAA', 올린사람: '관리(폐회송 기본 악보)' });
+    await (await fetch(BASE + '/conti?team=Kairos&date=2027-01-10')).text();
+    await require(path.join(ROOT, 'lib/sheetHeaders')).settle(Promise.resolve(), 20000).catch(() => {});
+    await sleep(4000);
+    const f = rowsOf('악보저장소').find((x) => x['ID'] === 'F27');
+    ok(f && /^헤더\|/.test(f['메모'] || '') && f['파일링크'] !== '/sheet/AAAAAAAAAAAA', '머리말째 복사된 옛 악보 → 메모 달고 새 머리말로 다시 만듦', f);
+    if (f && FILES[f['파일링크']]) require('fs').writeFileSync('/tmp/c27.pdf', FILES[f['파일링크']]);
+  }
   console.log('통과 ' + pass + ' · 실패 ' + fail);
   server.close(); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

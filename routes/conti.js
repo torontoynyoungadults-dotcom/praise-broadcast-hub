@@ -265,14 +265,54 @@ async function insertClosing(team, scope, year, order) {
   });
   // 관리에서 올려 둔 폐회송(파송찬양) 참고 음원(MP3) — 이 주의 참고 음원으로 (라이브 악보에서 키 바꿔 듣기)
   await addClosingAudio(team, scope, def['제목'], await closingHymn.getAudio(team, year));
-  // "관리"에서 미리 올려 둔 기본 악보가 있으면 그대로 복사해 이 곡(sid)에 묶어 둡니다.
-  for (const f of await closingHymn.getSheets(team, year)) {
+  // "관리"에서 미리 올려 둔 기본 악보가 있으면 그대로 복사해 이 곡(sid)에 묶어 둡니다 — 머리말은 이 곡 정보로 다시 (메모 → sheetHeaders)
+  await addClosingSheets(team, scope, sid, await closingHymn.getSheets(team, year));
+  return sid;
+}
+const CH_SHEET_BY = '관리(폐회송 기본 악보)';
+/** 폐회송 기본 악보 한 개 → 그 주 악보 줄의 메모 (sheetHeaders 가 그 주 곡 정보로 머리말을 새로 달게. 지문(g)을 비워 두어 곧바로 다시 만듦)
+ *  원본을 보관한 것은 원본에서, 예전에 머리말째 올린 것은 머리말 아래만 잘라서 */
+async function closingSheetMemo(f) {
+  if (f['원본']) return sheetHeaders.encode({ src: f['원본'], spec: '', crop: f['자르기'] || '', header: true, sig: '', priv: true });
+  try {
+    const buf = await require('../lib/fileBytes').get(f['링크']);
+    const crop = buf && await pkgPdf.isHeadedSheet(buf) ? await require('../lib/sheetCrop').headerCut(buf) : '';
+    return sheetHeaders.encode({ src: f['링크'], spec: '', crop, header: true, sig: '' });
+  } catch (e) { console.error('[폐회송 악보 머리말 준비 실패]', e.message); return ''; }
+}
+async function addClosingSheets(team, scope, sid, list) {
+  for (const f of list || []) {
     await sheetsDb.appendRow('악보저장소', {
       'ID': 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope),
-      '제목': f['제목'], '파일링크': f['링크'], '올린사람': '관리(폐회송 기본 악보)', '올린시각': new Date().toISOString(), '곡ID': sid,
+      '제목': f['제목'], '파일링크': f['링크'], '올린사람': CH_SHEET_BY, '올린시각': new Date().toISOString(), '곡ID': sid, '메모': await closingSheetMemo(f),
     });
   }
-  return sid;
+  if ((list || []).length) sheetHeaders.queue(team, scope, liveNotify);
+}
+/** 관리에서 폐회송 기본 악보를 올리거나 지우면 — 그 해 곡이 들어가 있는 오늘 이후 주일(과 행사)의 자동 악보를 새 목록으로 바꿈 */
+async function syncClosingSheets(team, year) {
+  const today = week.todayStr();
+  const def = await closingHymn.get(team, year);
+  if (!def || (await closingHymn.resolveYear(team, year)) !== Number(year)) return 0;
+  const songs = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && r['구분'] === '폐회송' && r['제목'] === def['제목'] && String(r['날짜'] || '') >= today);
+  for (const r of songs) {
+    const scope = { event: String(r['행사ID'] || ''), date: String(r['날짜'] || '') };
+    const old = (await sheetsDb.readAll('악보저장소', { fresh: true })).filter((f) => f['팀ID'] === team && String(f['곡ID']) === String(r['ID']) && String(f['올린사람'] || '') === CH_SHEET_BY);
+    if (old.length) await sheetsDb.deleteRows('악보저장소', old.map((f) => f.__row));
+    await addClosingSheets(team, scope, r['ID'], await closingHymn.getSheets(team, year));
+  }
+  return songs.length;
+}
+router.syncClosingSheets = syncClosingSheets;
+/** 예전에 메모 없이 복사된 폐회송 악보(머리말이 옛 곡으로 박혀 있음) — 오늘 이후 것은 메모를 달아 이 곡 정보로 머리말을 다시 */
+async function fixClosingSheetHeaders(team, scope, closingRows) {
+  if (String(scope.date || '') < week.todayStr()) return;
+  const ids = new Set(closingRows.map((r) => String(r['ID'])));
+  const rows = (await sheetsDb.readAll('악보저장소')).filter((f) => f['팀ID'] === team && ids.has(String(f['곡ID'])) && String(f['올린사람'] || '') === CH_SHEET_BY && !String(f['메모'] || '').trim() && f['파일링크']);
+  if (!rows.length) return;
+  const cells = [];
+  for (const f of rows) { const m = await closingSheetMemo({ 링크: f['파일링크'] }); if (m) cells.push({ row: f.__row, header: '메모', value: m }); }
+  if (cells.length) { await sheetsDb.updateCells('악보저장소', cells); sheetHeaders.queue(team, scope, liveNotify); }
 }
 /** 자동으로 넣은 폐회송 곡과 그 악보 · 참고 음원을 뺌 (새해 곡으로 바꿀 때) */
 async function removeAutoClosing(team, scope, row) {
@@ -295,6 +335,7 @@ async function ensureClosingHymn(team, scope, eventRow) {
   try {
     const rows = await sheetsDb.readAll('찬양콘티', { fresh: true });
     const mine = rows.filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
+    if (mine.length) await fixClosingSheetHeaders(team, scope, mine);
     if (scope.event) {
       if (mine.length || !isNewYearEve(scope, eventRow)) return;
       const y = closingHymn.yearOf(scope.date);

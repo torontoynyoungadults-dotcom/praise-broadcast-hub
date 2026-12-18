@@ -456,6 +456,8 @@ async function headerizeClosingHymnFiles(req, team) {
   for (let i = 0; i < files.length; i++) {
     try {
       const pdf = await pkgPdf.buildSongSheet(s, { buf: files[i].buffer, crop: crops[i] || '' }, sheetSearch.imagesToPdf);
+      // 원본은 비공개로 따로 보관 — 매주 콘티에 들어갈 때 그 주 곡 정보(제목 · Key · 송폼)로 머리말을 새로 달 수 있게
+      if (pdf) { try { files[i].__src = await driveStore.uploadPrivate('악보원본', { buffer: files[i].buffer, mimetype: files[i].mimetype, originalname: files[i].originalname || '악보' }); files[i].__crop = crops[i] || ''; } catch (e) { console.error('[폐회송 악보 원본 보관 실패]', e.message); } }
       if (pdf) { files[i].buffer = pdf; files[i].mimetype = 'application/pdf'; files[i].originalname = String(files[i].originalname || '악보').replace(/\.[^.]*$/, '') + '.pdf'; files[i].size = pdf.length; }
     } catch (e) { console.error('[폐회송 악보 헤더 추가 실패]', files[i].originalname, e.message); }
   }
@@ -476,12 +478,12 @@ router.post('/admin/closing-hymn/sheet', requireMember, upload.array('파일', 1
       const files = (req.files || []).filter((f) => f && f.buffer && f.buffer.length);
       const jobs = [];
       for (const f of files) {
-        try { jobs.push({ 제목: (files.length === 1 && typed) || S().titleFromFile(f.originalname) || typed || '악보', 링크: await driveStore.uploadPublic('악보', f) }); }
+        try { jobs.push(Object.assign({ 제목: (files.length === 1 && typed) || S().titleFromFile(f.originalname) || typed || '악보', 링크: await driveStore.uploadPublic('악보', f) }, f.__src ? { 원본: f.__src, 자르기: f.__crop || '' } : {})); }
         catch (e) { console.error('[폐회송 악보 업로드 실패]', e.message); }
       }
       const link = String(b['링크'] || '').trim();
       if (!jobs.length && link) jobs.push({ 제목: typed || S().titleFromLink(link), 링크: link });
-      if (jobs.length) await closingHymn.addSheets(team, jobs, chYear(b));
+      if (jobs.length) { await closingHymn.addSheets(team, jobs, chYear(b)); await require('./conti').syncClosingSheets(team, chYear(b)); }
     } catch (e) { console.error('[폐회송 악보 저장 실패]', e.message); }
   }
   spa.redirect(req, res, '/admin#ad13-conti');
@@ -526,7 +528,7 @@ router.post('/admin/closing-hymn/audio/delete', requireMember, async (req, res) 
 router.post('/admin/closing-hymn/sheet/delete', requireMember, async (req, res) => {
   const b = req.body || {};
   const team = String(b.team || '').trim();
-  if (team) { try { await closingHymn.removeSheet(team, b.idx, chYear(b)); } catch (e) { console.error('[폐회송 악보 삭제 실패]', e.message); } }
+  if (team) { try { await closingHymn.removeSheet(team, b.idx, chYear(b)); await require('./conti').syncClosingSheets(team, chYear(b)); } catch (e) { console.error('[폐회송 악보 삭제 실패]', e.message); } }
   spa.redirect(req, res, '/admin#ad13-conti');
 });
 
