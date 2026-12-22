@@ -531,7 +531,7 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
       <button class="cn-svdelbtn" type="submit" title="이 악보를 콘티에서 지워요 (변경기록에서 되돌릴 수 있어요)">악보 삭제</button></form>` : '';
     return `<div class="cn-sv" data-cn-sv data-src="${esc(sheetViewSrc(f))}" data-name="${esc(f['제목'] || '악보')}">
       <div class="cn-svh">
-        <a class="cn-svt" href="${esc(open)}" target="_blank" rel="noopener" title="새 창에서 열기">${ui.icon('page')}<b>${esc(f['제목'] || '악보')}</b>${pages ? `<small>${esc(pages)}쪽</small>` : ''}${mine.length > 1 ? `<small>${i + 1}/${mine.length}</small>` : ''}</a>${del}
+        <a class="cn-svt" href="${esc(open)}" target="_blank" rel="noopener" title="새 창에서 열기">${ui.icon('page')}<b>${esc(f['제목'] || '악보')}</b>${pages ? `<small>${esc(pages)}페이지</small>` : ''}${mine.length > 1 ? `<small>${i + 1}/${mine.length}</small>` : ''}</a>${del}
         <span class="cn-svacts">${tools ? annoLink(f) + reformatBtn(f) : ''}${editable && mine.length > 1 ? moveBtns(f, i, mine.length) : ''}</span>
       </div>
       <div class="cn-svpages" data-cn-svpages><p class="cn-svwait">악보 불러오는 중…</p></div>
@@ -754,7 +754,7 @@ const fmtDay = (d) => { const x = new Date(d + 'T12:00:00'); return `${x.getMont
 const songNorm = (t) => String(t || '').toLowerCase().replace(/[\s\-_.·,!?'"()\[\]]/g, '');
 /** 지난 콘티들(예배별) + 곡 검색용 전체 곡 목록 — 이 예배(scope) 자신은 뺌 */
 async function historyFor(team, scope) {
-  const [songs, evs] = await Promise.all([sheetsDb.readAll('찬양콘티'), specialServices(team)]);
+  const [songs, evs, assigns] = await Promise.all([sheetsDb.readAll('찬양콘티'), specialServices(team), sheetsDb.readAll('찬양편성')]);
   const evName = new Map(evs.map((e) => [e['ID'], e['이름']]));
   const mine = songs.filter((r) => r['팀ID'] === team && String(r['제목'] || '').trim() && !inScope(r, scope));
   const days = new Map();
@@ -771,24 +771,47 @@ async function historyFor(team, scope) {
     const pa = a.date < scope.date ? 0 : 1, pb = b.date < scope.date ? 0 : 1;
     return pa - pb || (pa === 0 ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
   });
-  // 곡 검색용 — 같은 제목은 가장 최근 기록 하나만
-  const seen = new Map();
-  list.forEach((d) => d.songs.forEach((r) => { const n = songNorm(r['제목']); if (n && !seen.has(n)) seen.set(n, { id: r['ID'], t: String(r['제목']), tm: String(r['팀'] || ''), k: String(r['Key'] || ''), b: String(r['BPM'] || ''), d: d.date, e: d.name }); }));
-  return { days: list, songs: Array.from(seen.values()).slice(0, 500) };
+  // 그 날 섰던 멤버 — 찬양편성 (방송 · 음향 자리는 뺌) → "인도자 강산 · 드럼 조혜성 …"
+  const SKIP = new Set(['음향', 'PPT', '방송총괄']);
+  const ORDER = [].concat(...POSITION_ROWS);
+  const lineup = new Map();
+  assigns.forEach((r) => {
+    if (r['팀ID'] !== team || !String(r['이름'] || '').trim()) return;
+    const k = r['행사ID'] ? 'ev-' + r['행사ID'] : String(r['날짜']);
+    if (!days.has(k)) return;
+    const pos = canonicalPosition(r['포지션']);
+    if (SKIP.has(pos)) return;
+    const m = lineup.get(k) || new Map(); lineup.set(k, m);
+    (m.get(pos) || m.set(pos, []).get(pos)).push(String(r['이름']).trim());
+  });
+  const lineText = (k) => {
+    const m = lineup.get(k); if (!m) return '';
+    return Array.from(m.keys()).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99))
+      .map((p) => `${p} ${m.get(p).map((n) => honorific.forPos(p, n, false)).join(', ')}`).join(' · ');
+  };
+  list.forEach((d) => { d.lineup = lineText(d.key); });
+  // 곡 검색용 — 곡 제목 · 원곡팀(찬양팀)으로 찾음. 같은 곡을 부른 날마다 하나씩 (그 날 Key · BPM · 섰던 멤버)
+  const all = [];
+  list.filter((d) => d.date < scope.date).concat(list.filter((d) => d.date >= scope.date)).forEach((d) => d.songs.forEach((r) => {
+    if (r['구분'] === '폐회송') return;
+    all.push({ id: r['ID'], t: String(r['제목']), n: songNorm(r['제목']), tm: String(r['팀'] || ''), k: String(r['Key'] || ''), b: String(r['BPM'] || ''), f: String(r['송폼'] || ''), d: d.date, e: d.name, L: d.key });
+  }));
+  const lineups = {}; list.forEach((d) => { if (d.lineup) lineups[d.key] = d.lineup; });
+  return { days: list, songs: all.slice(0, 2000), lineups };
 }
 function importHtml(team, scope, kind, hist) {
   const label = (d) => `${fmtDay(d.date)}${d.name ? ' · ' + d.name : ' 주일'}`;
   const meta = (r) => [r['Key'], r['BPM'] && `${r['BPM']}BPM`, r['팀']].filter(Boolean).join(' · ');
   const days = hist.days.slice(0, 12).map((d) => `<details class="cn-iday">
       <summary><b>${esc(label(d))}</b><span>${d.songs.length}곡</span></summary>
-      <div class="cn-ibody"><button type="button" class="cn-mini" data-cn-pickall>이 콘티 전체 선택</button>
+      <div class="cn-ibody">${d.lineup ? `<p class="cn-iline">${ui.icon('users')} ${esc(d.lineup)}</p>` : ''}<button type="button" class="cn-mini" data-cn-pickall>이 콘티 전체 선택</button>
       ${d.songs.map((r) => `<label class="cn-ichk"><input type="checkbox" name="곡" value="${esc(r['ID'])}"><span class="t">${r['구분'] === '결단' ? '<em>결단</em>' : r['구분'] === '폐회송' ? '<em>폐회송</em>' : ''}${esc(r['제목'])}</span><span class="m">${esc(meta(r))}</span></label>`).join('')}</div>
     </details>`).join('');
   return `<details class="ph-add cn-add cn-import" data-cn-import>
     <summary>${ui.icon('folder')} 이전 콘티에서 가져오기</summary>
     <form method="post" action="/conti/songs/import" class="ph-inlineform cn-importform">
       <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}<input type="hidden" name="구분" value="${kind}">
-      ${hist.days.length ? `<input type="search" class="cn-isearch" placeholder="곡 제목으로 찾기 (지난 콘티 전체)" data-cn-isearch autocomplete="off">
+      ${hist.days.length ? `<input type="search" class="cn-isearch" placeholder="곡 제목 · 원곡팀(찬양팀)으로 찾기 — 지난 콘티 전체" data-cn-isearch autocomplete="off">
       <div class="cn-ihist" data-cn-ihist>${days}</div>
       <div class="cn-ifound" data-cn-ifound hidden></div>
       <div class="cn-iopts">
@@ -796,7 +819,7 @@ function importHtml(team, scope, kind, hist) {
         <label><input type="checkbox" name="설명" value="1"> 설명도 함께</label>
       </div>
       <button class="ph-btn pri" type="submit">선택한 곡 가져오기</button>
-      <script type="application/json" data-cn-idata>${JSON.stringify(hist.songs).replace(/</g, '\\u003c')}</script>` : '<p class="ph-sub">아직 가져올 지난 콘티가 없어요.</p>'}
+      <script type="application/json" data-cn-idata>${JSON.stringify({ songs: hist.songs, lineups: hist.lineups }).replace(/</g, '\\u003c')}</script>` : '<p class="ph-sub">아직 가져올 지난 콘티가 없어요.</p>'}
     </form>
   </details>`;
 }
@@ -914,48 +937,58 @@ function splitOrigin(row) {
   return h ? { spec: h.spec, link: h.src, crop: h.crop, header: h.header } : null;
 }
 
-function splitPanel(team, scope, s, songs, allSheets) {
-  if (!songs || !songs.length || !s['파일링크']) return '';
-  const id = liveStore.sheetIdOf(team, s['파일링크']);
-  const saved = {};
-  (songs || []).forEach((g) => { saved[g.id] = ''; });
-  (allSheets || []).forEach((f) => {
-    if (!f['곡ID'] || !Object.prototype.hasOwnProperty.call(saved, f['곡ID'])) return;
+/** 이 묶음 악보(link)에서 곡마다 지금 연결된 페이지 → { 곡ID: { spec, header, row } } */
+function packLinks(link, songIds, sheets) {
+  const out = {};
+  (sheets || []).forEach((f) => {
+    if (!songIds.has(f['곡ID'])) return;
     const o = splitOrigin(f);
-    if (o && o.link === s['파일링크']) saved[f['곡ID']] = o.spec;                       // 헤더를 달아 저장한 곡
-    else if (f['파일링크'] === s['파일링크'] && f['쪽']) saved[f['곡ID']] = f['쪽'];     // 원본 쪽 그대로 저장한 곡
+    if (o ? o.link === link && o.spec : f['파일링크'] === link && f['쪽']) out[f['곡ID']] = { spec: o ? o.spec : pageSpec.cleanSpec(f['쪽']), header: !!(o && o.header), row: f };
   });
-  const has = Object.keys(saved).some((k) => saved[k]);
-  return `<details class="ph-add cn-split" data-cn-split data-src="/sheet/${esc(id)}" data-has="${has ? 1 : 0}">
-    <summary>${ui.icon('page')} 곡별로 나누기${has ? ' · 저장됨' : ''}</summary>
-    <form method="post" action="/conti/sheets/split" class="cn-splitform">
-      <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}<input type="hidden" name="파일링크" value="${esc(s['파일링크'])}">
-      <p class="ph-sub cn-splithint" data-cn-splithint>곡마다 이 악보의 몇 쪽인지 적어 주세요 (예: 1-2 · 3 · 4,6). 저장하면 곡에 묶여 다음에도 그 곡을 넣을 때 따라와요.</p>
-      <div class="cn-splitrows">${songs.map((g, i) => `<label class="cn-splitrow"><span class="cn-splitn">${g.kind === '결단' ? '결단' : g.kind === '폐회송' ? '폐회송' : i + 1}</span><span class="cn-splitt">${esc(g.title)}</span><input type="text" inputmode="text" name="쪽_${esc(g.id)}" data-cn-pages="${esc(g.title)}" value="${esc(saved[g.id])}" placeholder="쪽" maxlength="40" aria-label="${esc(g.title)} 쪽"></label>`).join('')}</div>
-      <label class="ph-hdrchk cn-splithdr"><input type="checkbox" name="header" value="1" checked> 헤더 달기 <small>(인쇄용 PDF처럼 곡마다 번호 · 제목 – 원곡팀 · KEY · BPM · 송폼 머리말을 단 악보로 저장해요. 끄면 원본 쪽 그대로)</small></label>
-      <div class="cn-splitbtns"><button type="button" class="cn-mini" data-cn-splitauto>제목으로 자동 찾기</button><button class="ph-btn pri" type="submit">곡별로 저장</button></div>
-    </form>
+  return out;
+}
+/** 여러 곡이 한 파일에 든 악보 — 파일 하나를 고르면 화면에서 바로 읽어 곡마다 페이지를 채워 주고(고칠 수 있음), 올리기 한 번으로 곡마다 연결.
+ *  s 가 있으면 이미 올린 묶음 악보의 페이지를 다시 정하는 칸 (public/js/conti-tools.js mountSplit) */
+function packForm(team, scope, songs, sheets, s) {
+  const ids = new Set(songs.map((g) => g.id));
+  const saved = s ? packLinks(s['파일링크'], ids, sheets) : {};
+  const has = Object.keys(saved).length > 0;
+  const own = new Set((sheets || []).filter((f) => f['곡ID'] && !(saved[f['곡ID']] && saved[f['곡ID']].row === f)).map((f) => f['곡ID']));   // 따로 올린 악보가 이미 있는 곡 — 자동으로 채우지 않음
+  const header = !has || Object.keys(saved).some((k) => saved[k].header);
+  return `<form method="post" action="/conti/sheets/${s ? 'split' : 'pack'}"${s ? '' : ' enctype="multipart/form-data"'} class="cn-splitform" data-cn-split data-has="${has ? 1 : 0}"${s ? ` data-src="/sheet/${esc(liveStore.sheetIdOf(team, s['파일링크']))}"` : ''}>
+      <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}${s ? `<input type="hidden" name="파일링크" value="${esc(s['파일링크'])}">` : `
+      <label class="cn-packfile"><span>${ui.icon('page')} PDF 고르기</span><input type="file" name="파일" accept=".pdf,application/pdf" required data-cn-splitfile></label>`}
+      <p class="ph-sub cn-splithint" data-cn-splithint role="status">${s ? '악보를 읽는 중…' : '콘티 전체 악보처럼 여러 곡이 든 PDF 하나를 고르면, 곡 제목을 찾아 곡마다 페이지를 채워 드려요.'}</p>
+      <div data-cn-splitbody${s ? '' : ' hidden'}>
+        <div class="cn-splitrows">${songs.map((g, i) => `<label class="cn-splitrow" data-cn-splitrow><span class="cn-splitn">${g.kind === '결단' ? '설교 후' : g.kind === '폐회송' ? '폐회송' : i + 1}</span><span class="cn-splitt">${esc(g.title)}${own.has(g.id) ? '<small>악보 있음</small>' : ''}</span><input type="text" inputmode="text" name="쪽_${esc(g.id)}" data-cn-pages="${esc(g.title)}"${own.has(g.id) ? ' data-own="1"' : ''} value="${esc((saved[g.id] || {}).spec || '')}" placeholder="페이지" maxlength="40" autocomplete="off" aria-label="${esc(g.title)} 페이지"></label>`).join('')}</div>
+        <p class="ph-sub cn-splittip">곡을 고르고 아래에서 그 곡이 <b>시작하는 페이지</b>를 누르세요. 다음 곡 앞까지 알아서 이어져요. (직접 적어도 돼요 — 예: 2-3)</p>
+        <div class="cn-splitthumbs" data-cn-splitthumbs></div>
+        <label class="ph-hdrchk cn-splithdr"><input type="checkbox" name="header" value="1"${header ? ' checked' : ''}> 자르고 머리말 달기 <small>곡마다 악보 영역만 잘라 제목 · KEY · BPM · 송폼을 달아요. 끄면 원본 페이지 그대로 보여요.</small></label>
+        <div class="cn-splitbtns"><button type="button" class="cn-mini" data-cn-splitauto>제목으로 다시 찾기</button><button class="ph-btn pri" type="submit" data-cn-splitgo data-verb="${s ? '저장' : '올리기'}">${s ? '페이지 연결 저장' : '올리기'}</button></div>
+      </div>
+    </form>`;
+}
+/** 곡 목록 바로 아래 — 「여러 곡 악보 한 파일로 올리기」 (곡이 있을 때만) · 이미 올린 묶음 악보는 페이지 다시 연결 · 삭제 */
+function packBox(team, scope, w) {
+  const songs = [].concat(w.conti.map((r) => ({ r, kind: '콘티' })), w.final.map((r) => ({ r, kind: '결단' })), w.closing.map((r) => ({ r, kind: '폐회송' })))
+    .map((x) => ({ id: x.r['ID'], title: String(x.r['제목'] || '').trim() || '제목 없음', kind: x.kind }));
+  if (!songs.length) return '';
+  const ids = new Set(songs.map((g) => g.id));
+  const packs = (w.sheets || []).filter((f) => !f['곡ID'] && f['파일링크']);
+  return `<details class="ph-add cn-pack">
+    <summary>${ui.icon('page')} 여러 곡 악보 한 파일로 올리기${packs.length ? ` · ${packs.length}개` : ''}</summary>
+    ${packs.map((f) => { const n = Object.keys(packLinks(f['파일링크'], ids, w.sheets)).length; return `<div class="cn-packitem">${sheetItem(f, true)}
+      <details class="cn-packedit" data-cn-splitbox><summary>곡별 페이지 ${n ? `다시 연결 · ${n}곡 연결됨` : '연결하기'}</summary>${packForm(team, scope, songs, w.sheets, f)}</details></div>`; }).join('')}
+    ${packForm(team, scope, songs, w.sheets, null)}
   </details>`;
 }
 
-/** 패키지(콘티 전체) 악보 — 특정 곡(곡ID)에 안 묶인 것들만. 콘티 목록 바로 아래 카드로 둠. songs 를 주면 "곡별로 나누기"가 붙음 */
-function packageSheetsCard(team, scope, sheets, editable, songs) {
+/** 패키지(콘티 전체) 악보 — 특정 곡(곡ID)에 안 묶인 것들만. 방송팀 보기 전용 화면(routes/guest.js)에서 씀. 콘티 화면은 packBox */
+function packageSheetsCard(team, scope, sheets, editable) {
   const pkg = (sheets || []).filter((s) => !s['곡ID']);
-  const canSplit = editable && songs && songs.length;
   return `<div class="ph-card">
     <h2 class="ph-h2">악보</h2>
-    ${editable ? '<p class="ph-sub">이번 주 콘티 전체를 한 패키지(PDF 한 개)로 올린 뒤 <b>곡별로 나누기</b>를 누르면, 곡마다 쪽이 정해져 그 곡에 묶여요. <b>헤더 달기</b>(기본 켜짐)를 두면 곡마다 인쇄용 PDF처럼 머리말을 단 악보로 저장돼요. 곡 목록의 "+ 이 곡 악보 올리기"로 곡별로 따로 올려도 돼요.</p>' : ''}
-    <div class="ph-list">${pkg.length ? pkg.map((s) => sheetItem(s, editable) + (canSplit ? splitPanel(team, scope, s, songs, sheets) : '')).join('') : '<p class="ph-sub">아직 올라온 패키지 악보가 없어요.</p>'}</div>
-    ${editable ? `<details class="ph-add">
-      <summary>+ 전체 콘티 악보(패키지) 올리기</summary>
-      <form method="post" action="/conti/sheets" enctype="multipart/form-data" class="ph-inlineform">
-        <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}
-        <input type="file" name="파일" accept=".pdf,image/*" multiple>
-        <input type="text" name="제목" placeholder="제목 (비워 두면 파일 이름이 제목이 돼요)">
-        <input type="text" name="링크" placeholder="또는 링크 직접 입력 (파일 대신)">
-        <button class="ph-btn pri" type="submit">올리기</button>
-      </form>
-    </details>` : ''}
+    <div class="ph-list">${pkg.length ? pkg.map((s) => sheetItem(s, editable)).join('') : '<p class="ph-sub">아직 올라온 패키지 악보가 없어요.</p>'}</div>
   </div>`;
 }
 
@@ -1239,6 +1272,7 @@ router.get('/conti', requireTeam, async (req, res) => {
     </form>` : ''}
     <div class="cn-songs" data-cn-sortable>${w.conti.length ? w.conti.map((s, i) => songCard(s, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))).join('') : '<p class="ph-sub cn-empty">아직 곡이 없어요. 인도자가 곡을 올리면 알림(종)으로 알려 드려요.</p>'}</div>
     ${songForm('콘티', team, scope, roster, byPos, hist)}
+    ${packBox(team, scope, w)}
   </div>
 
   <section class="ph-card v13-after"><div class="v13-sechead"><h2 class="ph-h2">말씀 후</h2></div>
@@ -1659,6 +1693,7 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
           <div class="cn-cardhead"><h2 class="ph-h2">찬양</h2><button type="button" class="v13-addbtn" aria-expanded="false" onclick="var w=this.closest('.ph-card').querySelector('[data-v13-add]');if(!w)return;w.hidden=!w.hidden;this.setAttribute('aria-expanded',String(!w.hidden));this.textContent=w.hidden?'+ 올리기':'닫기';if(!w.hidden)w.scrollIntoView({block:'nearest'})">+ 올리기</button><a class="cn-mini cn-histbtn" href="${esc(hHref)}" title="누가 · 언제 · 무엇을 바꿨는지 · 되돌리기">${ui.icon('clipboard')} 변경기록</a></div>
           <div class="cn-songs">${w.conti.length ? w.conti.map((s, i) => songCard(s, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))).join('') : '<p class="ph-sub">아직 올라온 곡이 없어요.</p>'}</div>
           ${songForm('콘티', team, scope, roster, byPos, hist)}
+          ${packBox(team, scope, w)}
         </div>
         <section class="ph-card v13-after"><div class="v13-sechead"><h2 class="ph-h2">말씀 후</h2></div>
           ${afterRowsHtml(w)}
@@ -1735,7 +1770,8 @@ async function makePackage(req, onProgress) {
       const sheets = [];
       for (const f of mine) {
         const o = splitOrigin(f);
-        if (o && o.header) {                 // 콘티에서 이미 머리말을 단 악보 — 자르거나 머리말을 또 달지 않고 그 쪽 그대로 (쪽 번호만 패키지 기준으로)
+        if (o && o.header && !String(f['쪽'] || '').trim()) {                 // (쪽이 남아 있으면 머리말을 아직 만드는 중 — 아래에서 원본의 그 페이지로)
+         // 콘티에서 이미 머리말을 단 악보 — 자르거나 머리말을 또 달지 않고 그 쪽 그대로 (쪽 번호만 패키지 기준으로)
           used.add(f['파일링크']); used.add(o.link);
           const hb = await bytesOf(f['파일링크']);
           if (hb) { sheets.push({ buf: hb, asIs: true, annos: annosOf(f['파일링크']) }); continue; }
@@ -2410,61 +2446,76 @@ router.post('/conti/sheets/fromweb', requireTeam, async (req, res) => {
   backTo(req, res, team, scope);
 });
 
-/** 패키지 악보를 곡별로 나누기 — 곡마다 "쪽_<곡ID>" 로 쪽 범위('3-5,8')를 받아, 그 파일 + 곡ID + 쪽 줄로 저장합니다 (라이브 악보 "곡별 악보로 저장" 과 같은 모양 → 라이브러리 · 다른 주 콘티로 곡을 가져올 때 쪽도 따라감).
- *  다시 저장하면 이 파일의 이전 곡별 저장(그 곡들)은 바뀝니다. 쪽을 비운 곡은 그 곡의 이 파일 연결이 지워집니다. */
+/** 묶음 악보(pkg 줄)의 페이지를 곡마다 연결 — 폼의 "쪽_<곡ID>" = '3-5,8'. 비운 곡은 이 파일과의 연결을 끊고, 그대로인 곡은 건드리지 않음(필기 유지).
+ *  저장은 바로 끝남: 우선 원본의 그 페이지로 연결해 두고, 자르기 · 머리말은 뒤에서 만들어 바꿔 끼움 (lib/sheetHeaders.js refresh).
+ *  → { ids: 새 줄 ID들, n: 연결된 곡 수, gone: 지운 줄들 } */
+async function linkPages(req, team, scope, pkg) {
+  const b = req.body || {}, link = pkg['파일링크'], header = b.header === '1';
+  const [songRows, sheetRows] = await Promise.all([sheetsDb.readAll('찬양콘티', { fresh: true }), sheetsDb.readAll('악보저장소', { fresh: true })]);
+  const songs = new Map(songRows.filter((r) => r['팀ID'] === team && inScope(r, scope)).map((r) => [r['ID'], r]));
+  const here = sheetRows.filter((r) => r['팀ID'] === team && inScope(r, scope) && r['곡ID']);
+  const now = packLinks(link, new Set(songs.keys()), here);
+  const put = [], gone = [], base = Date.now().toString(36);
+  let n = 0;
+  Object.keys(b).forEach((k) => {
+    if (k.indexOf('쪽_') !== 0) return;
+    const song = songs.get(k.slice(2)); if (!song) return;
+    const spec = pageSpec.cleanSpec(b[k]), old = now[song['ID']];
+    if (spec) n++;
+    if (old && old.spec === spec && old.header === header) return;
+    if (old) gone.push(old.row);
+    if (!spec) return;
+    put.push({
+      'ID': 'F' + base + put.length + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope), '제목': String(song['제목'] || '').trim() || String(pkg['제목'] || '악보'),
+      '파일링크': link, '올린사람': req.ctx.member['이름'], '올린시각': new Date().toISOString(), '곡ID': song['ID'],
+      'Key': String(song['Key'] || ''), 'BPM': String(song['BPM'] || ''), '인도자': '', '쪽수': pageSpec.specPages(spec).length,
+      '메모': header ? sheetHeaders.encode({ src: link, spec, crop: '', header: true, sig: '' }) : '', '저장소날짜': '', '쪽': spec,
+    });
+  });
+  if (gone.length) await sheetsDb.deleteRows('악보저장소', gone.map((r) => r.__row));
+  if (put.length) await sheetsDb.appendRows('악보저장소', put);
+  return { ids: put.map((r) => r['ID']), n, gone };
+}
+function backWithMsg(req, res, team, scope, msg) {
+  if (histBack((req.body || {}).back)) return backTo(req, res, team, scope);
+  spa.redirect(req, res, contiUrl(team, scope) + '&msg=' + encodeURIComponent(msg));
+}
+
+/** 여러 곡이 든 PDF 하나 올리기 + 곡별 페이지 연결 (한 번에) */
+router.post('/conti/sheets/pack', requireTeam, upload.single('파일'), guestGate.afterUpload, async (req, res) => {
+  const team = String((req.body || {}).team || '').trim(), scope = scopeFrom(req.body || {});
+  if (!team || !req.ctx.teams.includes(team) || !req.file) return backTo(req, res, team, scope);
+  try {
+    req.files = [req.file];
+    await saveSheetsFrom(req, team, scope, '');
+    const id = (req.__newSheetIds || [])[0];
+    const pkg = id && (await sheetsDb.readAll('악보저장소', { fresh: true })).find((r) => r['팀ID'] === team && r['ID'] === id);
+    if (!pkg) return backWithMsg(req, res, team, scope, '악보를 올리지 못했어요. 잠시 뒤 다시 해 주세요.');
+    const r = await linkPages(req, team, scope, pkg);
+    await contiLog.log(contiLog.sheetEntry(team, whoName(req), scope, true, null, `${pkg['제목']}${r.n ? ` (${r.n}곡 페이지 연결)` : ''}`, { ids: [id].concat(r.ids) })).catch((e) => console.error('[악보 변경 기록 실패]', e.message));
+    liveNotify(team, scope, 'saveSheetSplit');
+    sheetHeaders.queue(team, scope, liveNotify);
+    backWithMsg(req, res, team, scope, r.n ? `악보를 올리고 ${r.n}곡에 페이지를 연결했어요.` : '악보를 올렸어요. 곡별 페이지는 나중에 연결할 수 있어요.');
+  } catch (e) { console.error('[여러 곡 악보 올리기 실패]', e.message); backWithMsg(req, res, team, scope, '악보를 올리지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+});
+
+/** 이미 올린 묶음 악보의 곡별 페이지를 다시 연결 */
 router.post('/conti/sheets/split', requireTeam, async (req, res) => {
   const b = req.body || {};
-  const team = String(b.team || '').trim();
-  const scope = scopeFrom(b);
-  const link = String(b['파일링크'] || '').trim();
+  const team = String(b.team || '').trim(), scope = scopeFrom(b), link = String(b['파일링크'] || '').trim();
   if (!team || !req.ctx.teams.includes(team) || !link) return backTo(req, res, team, scope);
   try {
-    const [songRows, sheetRows] = await Promise.all([sheetsDb.readAll('찬양콘티', { fresh: true }), sheetsDb.readAll('악보저장소', { fresh: true })]);
-    const songs = new Map(songRows.filter((r) => r['팀ID'] === team && inScope(r, scope)).map((r) => [r['ID'], r]));
-    const pkg = sheetRows.find((r) => r['팀ID'] === team && inScope(r, scope) && r['파일링크'] === link && !r['곡ID']);
-    if (pkg) {
-      const plan = [];
-      Object.keys(b).forEach((k) => {
-        if (k.indexOf('쪽_') !== 0) return;
-        const song = songs.get(k.slice(2)); if (!song) return;
-        plan.push({ song, spec: pageSpec.cleanSpec(b[k]) });
-      });
-      const ids = new Set(plan.map((p) => p.song['ID']));
-      // 이 패키지에서 나눠 둔 예전 줄(원본 쪽 그대로 · 헤더 단 것 모두)을 지우고 새로 씀
-      const olds = sheetRows.filter((r) => r['팀ID'] === team && inScope(r, scope) && r['곡ID'] && ids.has(r['곡ID'])
-        && ((r['파일링크'] === link && String(r['쪽'] || '').trim()) || ((splitOrigin(r) || {}).link === link))).map((r) => r.__row);
-      if (olds.length) await sheetsDb.deleteRows('악보저장소', olds);
-      // 헤더 달기 — 곡마다 인쇄용 PDF 와 같은 머리말(번호 · 제목 – 원곡팀 · KEY · BPM · 송폼)을 단 PDF 를 새로 만들어 그 곡에 붙임
-      const withHeader = b.header === '1' && plan.some((p) => p.spec);
-      const pkgBuf = withHeader ? await fileBytes.get(link) : null;
-      if (withHeader && !pkgBuf) console.error('[곡별로 나누기 — 원본을 받지 못해 헤더 없이 저장]', link);
-      const base = Date.now().toString(36);
-      let n = 0;
-      for (const p of plan) {
-        if (!p.spec) continue;
-        const row = {
-          'ID': 'F' + base + n++ + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope), '제목': String(pkg['제목'] || '악보'),
-          '파일링크': link, '올린사람': req.ctx.member['이름'], '올린시각': new Date().toISOString(), '곡ID': p.song['ID'],
-          'Key': String(p.song['Key'] || ''), 'BPM': String(p.song['BPM'] || ''), '인도자': '', '쪽수': pageSpec.specPages(p.spec).length, '메모': '', '저장소날짜': '', '쪽': p.spec,
-        };
-        if (pkgBuf) {
-          try {
-            const g = p.song;
-            const info = sheetHeaders.songInfo(Array.from(songs.values()), g);
-            const pdf = await pkgPdf.buildSongSheet(info, { buf: pkgBuf, spec: p.spec }, sheetSearch.imagesToPdf);
-            if (pdf) {
-              const title = String(g['제목'] || '').trim() || String(pkg['제목'] || '악보');
-              const flink = await driveStore.uploadPublic('악보', { buffer: pdf, mimetype: 'application/pdf', originalname: title.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60) + '.pdf', size: pdf.length });
-              Object.assign(row, { '제목': title, '파일링크': flink, '쪽': '', '메모': sheetHeaders.encode({ src: link, spec: p.spec, crop: '', header: true, sig: sheetHeaders.sigOf(info) }) });
-            }
-          } catch (e) { console.error('[곡별로 나누기 — 헤더 달기 실패, 원본 쪽 그대로 저장]', p.song['제목'], e.message); }
-        }
-        await sheetsDb.appendRow('악보저장소', row);
-      }
-      liveNotify(team, scope, 'saveSheetSplit');
-    }
-  } catch (e) { console.error('[악보 곡별 나누기 실패]', e.message); }
-  backTo(req, res, team, scope);
+    const pkg = (await sheetsDb.readAll('악보저장소', { fresh: true })).find((r) => r['팀ID'] === team && inScope(r, scope) && r['파일링크'] === link && !r['곡ID']);
+    if (!pkg) return backTo(req, res, team, scope);
+    const r = await linkPages(req, team, scope, pkg);
+    try {
+      if (r.gone.length) await contiLog.log(contiLog.sheetEntry(team, whoName(req), scope, false, null, `${pkg['제목']} (예전 페이지 연결 ${r.gone.length}곡)`, { rows: r.gone.map(contiLog.strip) }));
+      if (r.ids.length) await contiLog.log(contiLog.sheetEntry(team, whoName(req), scope, true, null, `${pkg['제목']} (${r.ids.length}곡 페이지 연결)`, { ids: r.ids }));
+    } catch (e) { console.error('[악보 변경 기록 실패]', e.message); }
+    liveNotify(team, scope, 'saveSheetSplit');
+    sheetHeaders.queue(team, scope, liveNotify);
+    backWithMsg(req, res, team, scope, `${r.n}곡에 페이지를 연결했어요.`);
+  } catch (e) { console.error('[곡별 페이지 연결 실패]', e.message); backWithMsg(req, res, team, scope, '페이지를 연결하지 못했어요. 잠시 뒤 다시 해 주세요.'); }
 });
 
 /** 이전 콘티에서 가져오기 · 설교 후 찬양을 "콘티 마지막 곡과 같게" — 곡 ID 들을 이 예배(scope)에 그대로 복사 (Key · BPM · 송폼 · 유튜브 · 원곡팀, 선택하면 설명 · 곡 악보까지) */

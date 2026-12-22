@@ -2062,3 +2062,48 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .cn-chpick-row{display:flex;flex-wrap:wrap;gap:8px}
 .cn-chpick-row form{margin:0}
 .cn-chpick-row small{color:#5C635F;font-weight:400}
+
+/* 이전 콘티에서 가져오기 — 곡 제목 · 원곡팀 검색 결과 (곡 묶음 → 부른 날마다 한 줄 + 그 날 섰던 멤버) */
+.cn-igrp { display: grid; gap: 6px; padding: 10px 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.cn-igrp:last-child { border-bottom: 0; }
+.cn-igt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 0 2px; }
+.cn-igt b { font-size: 15px; font-weight: 800; }
+.cn-igt span { font-size: 12.5px; color: var(--dim); }
+.cn-igt small { margin-left: auto; font-size: 11.5px; color: var(--dim); }
+.cn-ichk.cn-iocc { grid-template-columns: auto 1fr; grid-template-areas: none; row-gap: 2px; }
+.cn-ichk.cn-iocc input { grid-row: 1 / span 3; grid-column: 1; }
+.cn-ichk.cn-iocc .d { grid-column: 2; font-size: 13px; font-weight: 700; color: var(--ink); }
+.cn-ichk.cn-iocc .m { grid-area: auto; grid-column: 2; }
+.cn-iline { grid-column: 2; display: block; font-size: 11.5px; line-height: 1.45; color: var(--dim); overflow-wrap: anywhere; }
+p.cn-iline { margin: 0 0 8px; display: flex; gap: 6px; align-items: flex-start; }
+p.cn-iline svg { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+
+/* 여러 곡 악보 한 파일로 올리기 — 곡별 페이지 연결 */
+.cn-pack { margin-top: 10px; }
+.cn-pack > summary svg { width: 16px; height: 16px; vertical-align: -3px; }
+.cn-packitem { margin: 8px 0; }
+.cn-packedit > summary { cursor: pointer; padding: 8px 2px; font-size: 13.5px; font-weight: 700; }
+.cn-packfile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 12px; border: 1px dashed var(--line); font-size: 14px; font-weight: 700; }
+.cn-packfile span { display: inline-flex; align-items: center; gap: 6px; }
+.cn-packfile svg { width: 16px; height: 16px; }
+.cn-packfile input { flex: 1 1 200px; min-width: 0; max-width: 100%; }
+.cn-splithint.bad { color: var(--c-rose); }
+.cn-splitform .cn-splitrow { cursor: pointer; border-radius: 0; grid-template-columns: 48px minmax(0, 1fr) 92px; }
+
+.cn-splitt small { margin-left: 8px; font-size: 11.5px; font-weight: 500; color: var(--dim); }
+.cn-splittip { margin: 4px 0 8px; }
+.cn-splitthumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; max-height: 420px; overflow-y: auto; margin-bottom: 12px; }
+.cn-splitthumbs:empty { display: none; }
+.cn-splitth { position: relative; display: grid; gap: 4px; min-width: 0; padding: 4px 4px 6px; border: 1px solid var(--line); background: #fff; color: #17201C; cursor: pointer; font: inherit; }
+.cn-splitth canvas { width: 100%; height: auto; display: block; }
+.cn-splitth i { position: absolute; top: 6px; left: 6px; padding: 0 6px; font-style: normal; font-size: 11.5px; font-weight: 700; background: #fff; border: 1px solid rgba(23, 32, 28, .2); }
+.cn-splitth span { font-size: 11.5px; line-height: 1.3; opacity: .55; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-splitth.on span { opacity: 1; font-weight: 700; }
+.cn-splitth.on { border-color: var(--accent); }
+.cn-splitth.cur { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cn-splitform .cn-splitrow.cur { box-shadow: inset 0 0 0 1px var(--accent); }
+.cn-splitform .cn-splitrow.cur .cn-splitt { font-weight: 800; }
+.cn-splitt small { display: block; margin: 1px 0 0; }
+.cn-splitth i { position: static; justify-self: center; padding: 0; border: 0; background: none; font-size: 12.5px; }
+.cn-splitth { gap: 2px; justify-items: stretch; text-align: center; }
+.cn-ichk.cn-iocc { background: transparent; border-color: var(--line); border-radius: 0; }

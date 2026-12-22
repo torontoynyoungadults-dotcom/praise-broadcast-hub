@@ -222,8 +222,9 @@
   var norm = function (t) { return String(t || '').toLowerCase().replace(/[\s\-_.·,!?'"()\[\]]/g, ''); };
   function importState(box) {
     if (box.__cn) return box.__cn;
-    var data = []; try { data = JSON.parse(($('script[data-cn-idata]', box) || {}).textContent || '[]'); } catch (e) {}
-    return (box.__cn = { data: data, picked: {} });
+    var raw = {}; try { raw = JSON.parse(($('script[data-cn-idata]', box) || {}).textContent || '{}'); } catch (e) {}
+    var data = Array.isArray(raw) ? raw : (raw.songs || []);
+    return (box.__cn = { data: data, lineups: (raw && raw.lineups) || {}, picked: {} });
   }
   function importCount(box) {
     var ids = {}; $$('.cn-ihist input[name="곡"]:checked', box).forEach(function (i) { ids[i.value] = 1; });
@@ -235,11 +236,25 @@
     var st = importState(box), q = norm($('[data-cn-isearch]', box).value), hist = $('[data-cn-ihist]', box), found = $('[data-cn-ifound]', box);
     if (!q) { hist.hidden = false; found.hidden = true; found.innerHTML = ''; importCount(box); return; }
     hist.hidden = true; found.hidden = false;
-    var hits = st.data.filter(function (s) { return norm(s.t + s.tm).indexOf(q) >= 0; }).slice(0, 40);
-    found.innerHTML = hits.length ? hits.map(function (s) {
-      var m = [s.k, s.b && s.b + 'BPM', s.tm].filter(Boolean).join(' · ');
-      return '<label class="cn-ichk"><input type="checkbox" name="곡" value="' + esc(s.id) + '"' + (st.picked[s.id] ? ' checked' : '') + '><span class="t">' + esc(s.t) + '</span><span class="m">' + esc(m) + '</span><span class="d">' + esc(s.d.slice(5).replace('-', '/') + (s.e ? ' · ' + s.e : '')) + '</span></label>';
-    }).join('') : '<p class="ph-sub">검색 결과가 없어요.</p>';
+    // 곡 제목 · 원곡팀(찬양팀)으로 찾기 — 같은 곡은 한 묶음, 부른 날마다 한 줄 (그 날 Key · BPM · 섰던 멤버)
+    var groups = [], gi = {};
+    st.data.forEach(function (s) {
+      if (norm(s.t).indexOf(q) < 0 && norm(s.tm).indexOf(q) < 0) return;
+      var k = s.n || norm(s.t);
+      if (!(k in gi)) { gi[k] = groups.length; groups.push({ t: s.t, tm: s.tm, rows: [] }); }
+      var g = groups[gi[k]]; if (!g.tm && s.tm) g.tm = s.tm;
+      if (g.rows.length < 8) g.rows.push(s);
+    });
+    groups = groups.slice(0, 30);
+    found.innerHTML = groups.length ? groups.map(function (g) {
+      return '<div class="cn-igrp"><div class="cn-igt"><b>' + esc(g.t) + '</b>' + (g.tm ? '<span>' + esc(g.tm) + '</span>' : '') + '<small>' + g.rows.length + (g.rows.length >= 8 ? '+' : '') + '번 불렀어요</small></div>' +
+        g.rows.map(function (s) {
+          var m = [s.k, s.b && s.b + 'BPM'].filter(Boolean).join(' · '), ln = st.lineups[s.L] || '';
+          return '<label class="cn-ichk cn-iocc"><input type="checkbox" name="곡" value="' + esc(s.id) + '"' + (st.picked[s.id] ? ' checked' : '') + '>' +
+            '<span class="d">' + esc(s.d.slice(2).replace(/-/g, '.') + (s.e ? ' · ' + s.e : '')) + '</span><span class="m">' + esc(m) + (s.f ? ' · 송폼 ' + esc(s.f.length > 28 ? s.f.slice(0, 28) + '…' : s.f) : '') + '</span>' +
+            (ln ? '<span class="cn-iline">' + esc(ln) + '</span>' : '') + '</label>';
+        }).join('') + '</div>';
+    }).join('') : '<p class="ph-sub">검색 결과가 없어요. 곡 제목이나 원곡팀 이름 일부로 찾아 보세요.</p>';
     importCount(box);
   }
 
@@ -715,50 +730,128 @@
     return pdfLoad;
   }
   function normT(t) { return String(t || '').normalize('NFC').toLowerCase().replace(/[\s\-_.·,!?'"()\[\]~:;/\\]+/g, ''); }
-  /** 곡마다 시작 쪽(1부터) 찾기 — 앞 곡의 시작 다음 쪽부터 그 곡 제목이 처음 나오는 쪽. 못 찾으면 0 */
-  function findStarts(pageTexts, titles) {
-    var starts = [], from = 0;
-    titles.forEach(function (t) {
-      var nt = normT(t), at = 0;
-      if (nt) for (var i = from; i < pageTexts.length; i++) { if (pageTexts[i].indexOf(nt) !== -1) { at = i + 1; break; } }
-      starts.push(at); if (at) from = at;            // 다음 곡은 이 곡 시작 "다음 쪽"부터 찾음
+  /** 페이지 글자(줄마다) → 곡마다 시작 페이지 (못 찾으면 0). 줄이 제목으로 시작하는 페이지 우선, 없으면 제목이 들어 있는 페이지.
+   *  표지 · 목차처럼 여러 곡 제목이 모여 있는 페이지는(그 곡들이 다른 페이지에도 있으면) 건너뜀. 파일 안 순서가 콘티와 달라도 됨 */
+  function findStarts(pages, titles) {
+    var nts = titles.map(normT), full = pages.map(function (ls) { return ls.join(''); });
+    function has(p, t) { return t.length > 1 && full[p].indexOf(t) >= 0; }
+    var uniq = nts.filter(function (t, i) { return t && nts.indexOf(t) === i; });
+    var toc = pages.map(function (_, p) {
+      var here = uniq.filter(function (t) { return has(p, t); });
+      return here.length >= 2 && here.every(function (t) { return pages.some(function (_, q) { return q !== p && has(q, t); }); });
     });
-    return starts;
+    return nts.map(function (t) {
+      if (t.length < 2) return 0;
+      var loose = 0;
+      for (var p = 0; p < pages.length; p++) {
+        if (toc[p]) continue;
+        if (pages[p].some(function (l) { return l.replace(/^\d{1,2}/, '').indexOf(t) === 0 || l.indexOf(t) === 0; })) return p + 1;
+        if (!loose && has(p, t)) loose = p + 1;
+      }
+      return loose;
+    });
   }
   function rangesFromStarts(starts, total) {
-    var out = starts.map(function () { return ''; });
-    var found = []; starts.forEach(function (st, i) { if (st) found.push(i); });
-    found.forEach(function (i, k) {
-      var a = starts[i], b = k + 1 < found.length ? starts[found[k + 1]] - 1 : total;
-      if (b < a) b = a; out[i] = a === b ? String(a) : a + '-' + b;
+    return starts.map(function (a) {
+      if (!a) return '';
+      var next = Math.min.apply(null, starts.filter(function (x) { return x > a; }).concat(total + 1));
+      return specOf(a, next - 1);
     });
-    return out;
+  }
+  function specOf(a, b) { return a >= b ? String(a) : a + '-' + b; }
+  function pagesIn(spec, n) {
+    var o = []; String(spec || '').split(',').forEach(function (part) {
+      var m = /^\s*(\d{1,3})\s*(?:[-~–]\s*(\d{1,3}))?\s*$/.exec(part); if (!m) return;
+      for (var p = +m[1], e = Math.min(n || 500, m[2] ? +m[2] : +m[1]); p <= e; p++) if (p > 0 && o.indexOf(p) < 0) o.push(p);
+    }); return o.sort(function (a, b) { return a - b; });
+  }
+  function toSpec(list) {
+    var o = []; for (var i = 0; i < list.length;) { var j = i; while (list[j + 1] === list[j] + 1) j++; o.push(specOf(list[i], list[j])); i = j + 1; }
+    return o.join(',');
+  }
+  function pageLines(c) {
+    var rows = []; c.items.forEach(function (x) { if (!x.str || !x.str.trim()) return; var y = x.transform[5], r = rows.filter(function (q) { return Math.abs(q.y - y) < 4; })[0]; if (!r) rows.push(r = { y: y, t: [] }); r.t.push(x); });
+    return rows.map(function (r) { return normT(r.t.sort(function (a, b) { return a.transform[4] - b.transform[4]; }).map(function (x) { return x.str; }).join('')); }).filter(Boolean);
   }
   function mountSplit(root) {
-    root.querySelectorAll('[data-cn-split]:not([data-cn-split-on])').forEach(function (box) {
+    root.querySelectorAll('form[data-cn-split]:not([data-cn-split-on])').forEach(function (box) {
       box.setAttribute('data-cn-split-on', '1');
-      var src = box.getAttribute('data-src'), hint = box.querySelector('[data-cn-splithint]'), auto = box.querySelector('[data-cn-splitauto]');
-      var inputs = [].slice.call(box.querySelectorAll('[data-cn-pages]')), base = hint ? hint.textContent : '', pdf = null, busy = false;
-      function say(t) { if (hint) hint.textContent = t; }
-      function run(overwrite) {
-        if (busy) return; busy = true; say('악보를 읽는 중…');
-        loadPdfjs().then(function (lib) { return pdf ? pdf : lib.getDocument({ url: src, withCredentials: true }).promise; }).then(function (doc) {
-          pdf = doc; var n = doc.numPages, jobs = [];
-          for (var p = 1; p <= n; p++) jobs.push(doc.getPage(p).then(function (pg) { return pg.getTextContent(); }).then(function (c) { return normT(c.items.map(function (x) { return x.str; }).join('')); }));
-          return Promise.all(jobs).then(function (texts) { return { texts: texts, n: n }; });
-        }).then(function (r) {
-          busy = false;
-          if (!r.texts.some(function (t) { return t.length > 3; })) { say('총 ' + r.n + '쪽 — 이 악보는 글자를 읽을 수 없어요(스캔 · 사진). 곡마다 쪽을 직접 적어 주세요.'); return; }
-          var titles = inputs.map(function (i) { return i.getAttribute('data-cn-pages'); });
-          var res = rangesFromStarts(findStarts(r.texts, titles), r.n), hit = 0, miss = [];
-          inputs.forEach(function (inp, i) {
-            if (res[i]) { hit++; if (overwrite || !inp.value.trim()) inp.value = res[i]; } else miss.push(titles[i]);
-          });
-          say('총 ' + r.n + '쪽 · ' + hit + '곡의 쪽을 찾았어요' + (miss.length ? ' — 못 찾은 곡(' + miss.join(', ') + ')은 직접 적어 주세요.' : '.') + ' 맞는지 확인하고 저장하세요.');
-        }).catch(function () { busy = false; say('악보를 읽지 못했어요(PDF가 아니거나 불러오지 못함). 곡마다 쪽을 직접 적어 주세요.'); });
+      var src = box.getAttribute('data-src'), hint = $('[data-cn-splithint]', box), body = $('[data-cn-splitbody]', box), host = $('[data-cn-splitthumbs]', box), go = $('[data-cn-splitgo]', box), file = $('[data-cn-splitfile]', box);
+      var inputs = $$('[data-cn-pages]', box), pdf = null, texts = null, n = 0, cur = 0, tk = 0;
+      function say(t, bad) { hint.textContent = t; hint.classList.toggle('bad', !!bad); }
+      function ranges() { return inputs.map(function (i) { return pagesIn(i.value, n); }); }
+      function paint() {
+        var rg = ranges(), cnt = rg.filter(function (r) { return r.length; }).length, verb = go.getAttribute('data-verb');
+        inputs.forEach(function (x, i) { x.closest('[data-cn-splitrow]').classList.toggle('cur', i === cur); });
+        $$('[data-p]', host).forEach(function (b) {
+          var p = +b.getAttribute('data-p'), own = []; rg.forEach(function (r, i) { if (r.indexOf(p) >= 0) own.push(i); });
+          b.classList.toggle('on', own.length > 0); b.classList.toggle('cur', own.indexOf(cur) >= 0);
+          $('span', b).textContent = own.length ? own.map(function (i) { return inputs[i].getAttribute('data-cn-pages'); }).join(' · ') : '—';
+        });
+        go.textContent = verb === '저장' ? (cnt ? cnt + '곡 페이지 연결 저장' : '페이지 연결 모두 풀기') : (cnt ? '올리고 ' + cnt + '곡에 연결' : '파일만 올리기');
       }
-      box.addEventListener('toggle', function () { if (box.open && !pdf && box.getAttribute('data-has') !== '1') run(false); });
-      if (auto) auto.addEventListener('click', function () { run(true); });
+      /* 페이지를 누르면 — 고른 곡이 거기서 시작 (다음 곡 앞까지). 이미 그 곡의 페이지면 거기까지로 줄임 */
+      function tap(p) {
+        var rg = ranges(), mine = rg[cur];
+        if (mine.length > 1 && mine.indexOf(p) >= 0 && p !== mine[0]) { inputs[cur].value = toSpec(mine.filter(function (x) { return x <= p; })); return paint(); }
+        var end = n;
+        rg.forEach(function (r, i) {
+          if (i === cur || !r.length) return;
+          if (r.indexOf(p) >= 0 && r[0] < p) { inputs[i].value = toSpec(r.filter(function (x) { return x < p; })); return; }       // 앞 곡은 여기 앞까지만
+          if (r[0] > p) end = Math.min(end, r[0] - 1);
+        });
+        inputs[cur].value = specOf(p, end);
+        var order = inputs.map(function (_, k) { return (cur + 1 + k) % inputs.length; }).filter(function (i) { return i !== cur && !inputs[i].value.trim(); });      // 비어 있는 다음 곡으로 (악보가 없는 곡 먼저)
+        var nx = order.filter(function (i) { return !inputs[i].hasAttribute('data-own'); })[0]; if (nx == null) nx = order[0];
+        if (nx != null) cur = nx;
+        paint();
+      }
+      function thumbs() {
+        var my = ++tk, k = 0; host.innerHTML = '';
+        for (var p = 1; p <= Math.min(n, 80); p++) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'cn-splitth'; b.setAttribute('data-p', p); b.setAttribute('aria-label', p + '페이지 — 고른 곡이 시작하는 페이지로');
+          b.innerHTML = '<canvas width="120" height="156"></canvas><i>' + p + '</i><span>—</span>'; host.appendChild(b);
+        }
+        (function next() {
+          if (my !== tk || ++k > host.children.length) return;
+          var cv = $('canvas', host.children[k - 1]);
+          pdf.getPage(k).then(function (pg) { var v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: 240 / v0.width }); cv.width = v.width; cv.height = v.height; return pg.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise; }).then(next, next);
+        })();
+      }
+      function fill(all) {
+        var titles = inputs.map(function (i) { return i.getAttribute('data-cn-pages'); });
+        if (!texts.some(function (t) { return t.join('').length > 3; })) { say('전체 ' + n + '페이지 — 스캔한 악보라 글자를 읽을 수 없어요. 곡이 시작하는 페이지를 순서대로 눌러 주세요.'); return paint(); }
+        var st = findStarts(texts, titles), res = rangesFromStarts(st, n), hit = 0, miss = [];
+        inputs.forEach(function (x, i) {
+          if (!res[i]) { if (all) x.value = ''; if (!x.hasAttribute('data-own')) miss.push(titles[i]); return; }
+          hit++; if (all || !x.hasAttribute('data-own')) x.value = res[i];
+        });
+        cur = Math.max(0, inputs.findIndex(function (x) { return !x.value.trim() && !x.hasAttribute('data-own'); }));
+        say('전체 ' + n + '페이지 · ' + hit + '곡을 찾았어요.' + (miss.length ? ' 못 찾은 곡: ' + miss.join(', ') + ' — 시작하는 페이지를 눌러 주세요.' : ' 맞는지 보고 ' + go.getAttribute('data-verb') + '를 누르세요.'));
+        paint();
+      }
+      function open(data) {
+        var my = ++tk; pdf = null; texts = null; say('악보를 읽는 중…');
+        loadPdfjs().then(function (lib) { return lib.getDocument(data).promise; }).then(function (doc) {
+          var jobs = []; for (var p = 1; p <= doc.numPages; p++) jobs.push(doc.getPage(p).then(function (pg) { return pg.getTextContent(); }).then(pageLines, function () { return []; }));
+          return Promise.all(jobs).then(function (t) {
+            if (my !== tk) return;
+            pdf = doc; texts = t; n = doc.numPages; body.hidden = false;
+            if (src && box.getAttribute('data-has') === '1') { say('전체 ' + n + '페이지. 곡을 고르고 시작하는 페이지를 누르면 바뀌어요.'); paint(); } else { inputs.forEach(function (x) { if (!src) x.value = ''; }); fill(false); }
+            thumbs(); paint();
+          });
+        }).catch(function () { if (my !== tk) return; body.hidden = false; host.innerHTML = ''; paint(); say('미리보기를 열지 못했어요. 곡마다 페이지를 직접 적어 주세요 (예: 2-3).', true); });
+      }
+      if (file) file.addEventListener('change', function () {
+        var f = file.files && file.files[0]; if (!f) { body.hidden = true; return; }
+        if (f.size > 25 * 1024 * 1024) { file.value = ''; body.hidden = true; say('25MB 보다 큰 파일은 올릴 수 없어요. 용량을 줄여 다시 골라 주세요.', true); return; }
+        f.arrayBuffer().then(function (b) { open({ data: new Uint8Array(b) }); });
+      });
+      var det = src && box.closest('[data-cn-splitbox]');
+      if (det) det.addEventListener('toggle', function () { if (det.open && !pdf) open({ url: src, withCredentials: true }); });
+      host.addEventListener('click', function (e) { var b = e.target.closest('[data-p]'); if (b) tap(+b.getAttribute('data-p')); });
+      inputs.forEach(function (x, i) { x.addEventListener('focus', function () { cur = i; paint(); }); x.addEventListener('input', paint); });
+      $('[data-cn-splitauto]', box).addEventListener('click', function () { if (texts) fill(true); });
     });
   }
 
@@ -784,7 +877,7 @@
         var chain = Promise.resolve();
         for (var p = 1; p <= doc.numPages; p++) (function (n) {
           var fig = document.createElement('figure'); fig.className = 'cn-svfig';
-          var cv = document.createElement('canvas'); cv.className = 'cn-svpage'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', name + ' ' + n + '쪽');
+          var cv = document.createElement('canvas'); cv.className = 'cn-svpage'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', name + ' ' + n + '페이지');
           fig.appendChild(cv);
           if (doc.numPages > 1) { var cap = document.createElement('figcaption'); cap.textContent = n + ' / ' + doc.numPages; fig.appendChild(cap); }
           host.appendChild(fig);

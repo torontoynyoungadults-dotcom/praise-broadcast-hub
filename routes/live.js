@@ -110,7 +110,9 @@ async function liveData(team, scope, extraId) {
   const byFile = new Map();
   sheets.forEach((x) => { const id = liveStore.sheetIdOf(team, x.s['파일링크']); (byFile.get(id) || byFile.set(id, []).get(id)).push(x.s); });
   const list = [];
+  const cutFrom = new Set(sheets.map((x) => (x.s['곡ID'] && !String(x.s['쪽'] || '').trim() ? (sheetHeaders.parse(x.s) || {}).src : '')).filter(Boolean));   // 곡마다 잘라 머리말을 단 묶음 원본
   byFile.forEach((rows, id) => {
+    if (rows.every((r) => !r['곡ID']) && cutFrom.has(rows[0]['파일링크'])) return;                      // 곡별 악보로 이미 다 보임 — 묶음 원본을 맨 뒤에 또 보이지 않게
     const rep = rows.find((r) => !String(r['쪽'] || '').trim()) || rows[0];
     const whole = !String(rep['쪽'] || '').trim();
     const map = {};
