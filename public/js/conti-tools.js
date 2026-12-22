@@ -518,6 +518,10 @@
       box.classList.remove('cn-reorder', 'cn-sorting');
       var bar = barOf(box), btn = openBtnOf(box); if (bar) bar.hidden = true; if (btn) btn.hidden = false;
     }
+    window.__cnReorder = {                                        // 「콘티 고치기」 — 손잡이는 바로 켜 두고, 저장 줄은 실제로 옮겼을 때만 (public/js/conti14.js)
+      enter: function (box) { if (!box.classList.contains('cn-reorder')) { enter(box); var b = barOf(box); if (b) b.hidden = true; } },
+      leave: function (box) { if (box.classList.contains('cn-reorder')) { restore(box); leave(box); } }
+    };
     function restore(box) {
       var by = {}; songs(box).forEach(function (c) { by[c.getAttribute('data-song')] = c; });
       (box.__orig || []).forEach(function (id) { if (by[id]) box.appendChild(by[id]); });
@@ -533,7 +537,7 @@
         if (next && (r = next.getBoundingClientRect()) && drag.y > r.top + r.height / 2) { box.insertBefore(card, next.nextSibling); moved = true; continue; }
         break;
       }
-      if (moved) renumber(box);
+      if (moved) { renumber(box); var bar = barOf(box); if (bar) bar.hidden = false; }
     }
     function stopDrag() {
       if (!drag) return;
@@ -546,7 +550,7 @@
       var t = e.target; if (!t || !t.closest) return;
       var b;
       if ((b = t.closest('[data-cn-reorder]'))) { e.preventDefault(); var box = boxOf(b); if (box) enter(box); return; }
-      if ((b = t.closest('[data-cn-rcancel]'))) { e.preventDefault(); var bx = boxOf(b); if (bx) { stopDrag(); restore(bx); leave(bx); } return; }
+      if ((b = t.closest('[data-cn-rcancel]'))) { e.preventDefault(); var bx = boxOf(b); if (bx) { stopDrag(); restore(bx); leave(bx); if (document.documentElement.classList.contains('cn-editing')) window.__cnReorder.enter(bx); } return; }
     });
     document.addEventListener('pointerdown', function (e) {
       var g = e.target && e.target.closest ? e.target.closest('[data-cn-grip]') : null; if (!g) return;
@@ -582,7 +586,7 @@
       if (e.key === 'ArrowUp' && sibs[i - 1]) box.insertBefore(card, sibs[i - 1]);
       else if (e.key === 'ArrowDown' && sibs[i + 1]) box.insertBefore(card, sibs[i + 1].nextSibling);
       else return;
-      renumber(box); g.focus();
+      renumber(box); var kb = barOf(box); if (kb) kb.hidden = false; g.focus();
     });
     // 저장 — spa.js 의 제출 처리보다 먼저(capture) 곡 ID 순서를 폼에 담음. 바뀐 게 없으면 보내지 않고 그냥 닫음
     document.addEventListener('submit', function (e) {
@@ -744,7 +748,7 @@
         paint(); mountForm();
         loadYtApi(function (ok) {
           var msg = panel.querySelector('[data-cn-ymsg]');
-          if (ok === null || !window.YT || !window.YT.Player) { msg.hidden = false; msg.textContent = '유튜브 플레이어를 불러오지 못했어요. "유튜브에서 한 번에 열기"를 눌러 주세요.'; return; }
+          if (ok === null || !window.YT || !window.YT.Player) { msg.hidden = false; msg.textContent = '유튜브 플레이어를 불러오지 못했어요. 「더 보기」의 「유튜브 재생목록」을 눌러 주세요.'; return; }
           player = new window.YT.Player(panel.querySelector('[data-cn-yslot]'), {
             videoId: items[cur].id, width: '100%', height: '100%',
             playerVars: { playsinline: 1, rel: 0, autoplay: 1 },
@@ -961,7 +965,7 @@
     var c = e.target && e.target.closest ? e.target.closest('[data-cn-svclose]') : null;
     if (c) {                                                                     // 펼친 악보 맨 아래 「악보 접기」 — 접고, 그 곡 카드로 돌아감
       e.preventDefault();
-      var w0 = c.closest('.ph-songsheets'), p0 = w0 && w0.querySelector('[data-cn-svpanel]'), o0 = w0 && w0.querySelector('[data-cn-svopen]');
+      var w0 = c.closest('[data-song]') || c.closest('.ph-songsheets'), p0 = w0 && w0.querySelector('[data-cn-svpanel]'), o0 = w0 && w0.querySelector('[data-cn-svopen]');
       if (p0) p0.hidden = true; if (o0) o0.setAttribute('aria-expanded', 'false');
       var card = (w0 && (w0.closest('[data-song]') || w0)), r = card.getBoundingClientRect();
       if (r.top < 0) window.scrollTo({ top: window.scrollY + r.top - 72, behavior: 'smooth' });
@@ -969,7 +973,7 @@
     }
     var b = e.target && e.target.closest ? e.target.closest('[data-cn-svopen]') : null; if (!b) return;
     e.preventDefault();
-    var wrap = b.closest('.ph-songsheets'), panel = wrap && wrap.querySelector('[data-cn-svpanel]'); if (!panel) return;
+    var wrap = b.closest('[data-song]') || b.closest('.ph-songsheets'), panel = wrap && wrap.querySelector('[data-cn-svpanel]'); if (!panel) return;
     var open = panel.hidden;
     panel.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) panel.querySelectorAll('[data-cn-sv]').forEach(svRender);

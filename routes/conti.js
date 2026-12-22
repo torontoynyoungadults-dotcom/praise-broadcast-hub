@@ -13,6 +13,7 @@ const { prefixOf } = require('../lib/prefix');
 const sheetsDb = require('../lib/sheetsDb');
 const driveStore = require('../lib/driveStore');
 const pageShell = require('../lib/pageShell');
+const dateHead = require('../lib/dateHead');
 const teamContext = require('../lib/teamContext');
 const week = require('../lib/weekUtil');
 const spa = require('../lib/spa');
@@ -526,13 +527,13 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
   const files = mine.map((f, i) => {
     const pages = f['쪽'] || (splitOrigin(f) || {}).spec || '';
     const open = liveStore.openHref(f['팀ID'], f['파일링크'], f['쪽'], s['제목'] || f['제목']);
-    const del = editable ? `<form method="post" action="/conti/sheets/delete" class="cn-svdel" onsubmit="return confirm('악보를 지울까요?\\n\\n「${jsq(f['제목'] || '악보')}」\\n\\n지운 악보는 변경기록에서 되돌릴 수 있어요.')">
+    const del = editable ? `<form method="post" action="/conti/sheets/delete" class="cn-svdel c2-ed" onsubmit="return confirm('악보를 지울까요?\\n\\n「${jsq(f['제목'] || '악보')}」\\n\\n지운 악보는 변경기록에서 되돌릴 수 있어요.')">
       <input type="hidden" name="__row" value="${f.__row}"><input type="hidden" name="team" value="${esc(f['팀ID'])}">${rowHidden(f)}
       <button class="cn-svdelbtn" type="submit" title="이 악보를 콘티에서 지워요 (변경기록에서 되돌릴 수 있어요)">악보 삭제</button></form>` : '';
     return `<div class="cn-sv" data-cn-sv data-src="${esc(sheetViewSrc(f))}" data-name="${esc(f['제목'] || '악보')}">
       <div class="cn-svh">
         <a class="cn-svt" href="${esc(open)}" target="_blank" rel="noopener" title="새 창에서 열기">${ui.icon('page')}<b>${esc(f['제목'] || '악보')}</b>${pages ? `<small>${esc(pages)}페이지</small>` : ''}${mine.length > 1 ? `<small>${i + 1}/${mine.length}</small>` : ''}</a>${del}
-        <span class="cn-svacts">${tools ? annoLink(f) + reformatBtn(f) : ''}${editable && mine.length > 1 ? moveBtns(f, i, mine.length) : ''}</span>
+        <span class="cn-svacts">${tools ? annoLink(f) + `<span class="c2-ed">${reformatBtn(f)}</span>` : ''}${editable && mine.length > 1 ? `<span class="c2-ed">${moveBtns(f, i, mine.length)}</span>` : ''}</span>
       </div>
       <div class="cn-svpages" data-cn-svpages><p class="cn-svwait">악보 불러오는 중…</p></div>
     </div>`;
@@ -551,6 +552,11 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
     </form>
     <button type="button" class="ph-btn" data-sheet-search data-team="${esc(s['팀ID'])}" data-song="${esc(s['ID'])}" data-date="${esc(s['날짜'])}" data-event="${esc(s['행사ID'] || '')}" data-q="${esc(s['제목'] || '')}">${ui.icon('search')} 웹에서 악보 찾기</button>
   </details>` : '';
+  if (opts && opts.split) {                                       // 곡 줄 아이콘으로 여는 화면 — 단추 없이 펼칠 칸만 (고치는 단추는 .c2-ed)
+    const add = addForm.replace('ph-songsheet-add"', `ph-songsheet-add c2-ed${mine.length ? '' : ' need'}"`).replace('<summary>+ 이 곡 악보 올리기</summary>', `<summary>${mine.length ? '악보 더 올리기' : '악보가 없어요. 올리기'}</summary>`);
+    if (!mine.length) return add ? `<div class="ph-songsheets c2-sheets">${add}</div>` : '';
+    return `<div class="ph-songsheets c2-sheets">${editable ? `<div class="c2-sheetline c2-ed"><button type="button" data-cn-svopen aria-expanded="false">악보 ${mine.length}개 보기 · 지우기</button>${add}</div>` : ''}<div class="cn-svpanel" data-cn-svpanel hidden>${files}<button type="button" class="cn-svfold" data-cn-svclose>${CHEV}<span>악보 접기</span></button></div></div>`;
+  }
   if (!mine.length && !addForm && !extra) return '';
   const btn = mine.length ? `<button type="button" class="cn-svbtn" data-cn-svopen aria-expanded="false">${ui.icon('page')}<span>악보 보기</span><b>${mine.length}</b>${CHEV}</button>` : '';
   const fold = `<button type="button" class="cn-svfold" data-cn-svclose>${CHEV}<span>악보 접기</span></button>`;
@@ -596,9 +602,22 @@ function kakaoFor({ date, scope, eventRow, pinfo, w, byPos, infoMap }) {
   });
 }
 
+/** 가장 많이 쓰는 것 — 라이브 악보 · 유튜브 · PDF 악보 · 레코딩 (콘티 · 연습 · 홈이 같이 씀) */
 /** 콘티 맨 위 도구 상자 — 예배 콘티 · 연습 콘티가 같이 씀.
  *  ① 라이브 악보(주) · 방송팀 화면  ② 인쇄용 PDF · 카톡 요약 · 오프라인  ③ 유튜브 이어 듣기 · 유튜브에서 한 번에 열기
  *  카톡 · 오프라인 · 이어 듣기 단추는 가장 가까운 .ph-card 안의 칸을 찾아 쓰므로, 한 화면에 여러 개(연습 콘티) 있어도 따로 동작 */
+function quickHtml({ team, scope, date, eventRow, w }) {
+  const q = scope.event ? 'event=' + encodeURIComponent(scope.event) : 'date=' + encodeURIComponent(date);
+  const base = `team=${encodeURIComponent(team)}&${q}`;
+  const has = w.conti.length || w.final.length || w.closing.length;
+  const yt = ytPlayAllHtml(w, team, { noOpen: true });
+  const b = (attrs, ic, t, off) => `<button type="button" class="c2-q" ${off ? 'disabled' : attrs}>${ic}<b>${t}</b></button>`;
+  return `<div class="c2-quick"><a class="c2-live ph-livebtn" href="/conti/practice?${base}" title="라이브 악보 — 필기 · 클릭 · 함께 보기 화면을 엽니다">라이브 악보</a>
+      ${b('data-c2-yt aria-label="유튜브 이어 듣기"', IC2.yt, '유튜브', !yt)}
+      ${b(`data-pkg-open data-href="/conti/package.pdf?${esc(base)}" data-title="${esc(scope.event && eventRow ? eventRow['이름'] : week.shortKo(date, true))} 인쇄용 PDF"`, IC2.sheet, 'PDF 악보', !has)}
+      <a class="c2-q" href="/conti/listen?${esc(base)}&auto=1">${IC2.head}<b>레코딩</b></a></div>
+    ${yt ? `<div class="c2-yt">${yt}</div>` : ''}`;
+}
 function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media }) {
   const q = scope.event ? 'event=' + encodeURIComponent(scope.event) : 'date=' + encodeURIComponent(date);
   const liveHref = `/conti/practice?team=${encodeURIComponent(team)}&${q}`;
@@ -616,10 +635,8 @@ function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media }) {
   const ytOpenBtn = ytUrl ? `<a class="cn-mini cn-ytopen" href="${esc(ytUrl)}" target="_blank" rel="noopener" title="이 콘티 곡 전체를 유튜브 재생목록으로 열어요 (유튜브 앱 · 화면을 꺼도 계속)">${YT_MARK}<span>유튜브 재생목록</span></a>` : '';
   // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 콘티에서만 · 손님 링크 제외
   const mediaBtn = media && has && !scope.event ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 이 주일 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}"><button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
-  if (stage) return `<div class="v13-livebar">${liveBtn}${yt ? `<button type="button" class="v13-livebar-yt" aria-label="유튜브 이어 듣기" title="유튜브 이어 듣기" onclick="var r=this.closest('.pc-target')||document;var b=r.querySelector('.v13-tools [data-cn-yplay-open]');if(b){b.click();var p=r.querySelector('.v13-tools .cn-yplay');if(p)p.scrollIntoView({behavior:'smooth',block:'center'});}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg></button>` : ''}<a class="v13-livebar-rec" href="${`/conti/listen?team=${encodeURIComponent(team)}&${q}`}" aria-label="녹음 듣기" title="녹음">${ui.icon('headphones')}</a></div>
-    <div class="v13-tools">${pkgBtn}${yt}${ytOpenBtn}${offBtn}</div>
-    <!--v13-pline-->
-    <details class="v13-more"><summary>더 보기 · 방송팀 화면 · 미디어팀 메일 · 카톡 요약</summary><div class="cn-toolrow">${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details>
+  if (stage) return `${quickHtml({ team, scope, date, eventRow, w, liveHref, pkgHref })}
+    <div class="c2-under"><!--v13-pline--><details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${offBtn}${ytOpenBtn}${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
     <div class="cn-offpanel" data-cn-offpanel hidden></div>
     <p class="ph-msg cn-toolmsg" data-cn-toolmsg role="status"></p>`;
   return `<div class="ph-livebtns${stage ? '' : ' one'}">${liveBtn}${stageBtn}</div>
@@ -637,7 +654,7 @@ function refsOfSong(refs, title) {
   const nt = refNorm(title); if (!nt) return [];
   return (refs || []).filter((r) => { const nr = refNorm(r['제목']); return nr && (nr === nt || nr.indexOf(nt) >= 0 || (nr.length >= 2 && nt.indexOf(nr) >= 0)); });
 }
-function songRefHtml(s, refs, editable, back) {
+function songRefHtml(s, refs, editable, back, listOnly) {
   const mine = refsOfSong(refs, s['제목']);
   const up = `<form method="post" action="/conti/recordings" enctype="multipart/form-data" class="cn-refup">
       <input type="hidden" name="team" value="${esc(s['팀ID'])}">${rowHidden(s)}<input type="hidden" name="구분" value="참고"><input type="hidden" name="제목" value="${esc(s['제목'] || '')}">${back ? `<input type="hidden" name="back" value="${esc(back)}">` : ''}
@@ -645,15 +662,56 @@ function songRefHtml(s, refs, editable, back) {
         <input type="file" name="파일" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden onchange="if(this.files.length){this.form.querySelector('label').classList.add('busy');this.form.submit();}"></label>
     </form>`;
   const ks = (r) => { const src = recSrc(r); return src ? `<button type="button" class="cn-mini cn-refks" data-as-open data-src="${esc(src)}" data-title="${esc(s['제목'] || '')}" data-key="${esc(s['Key'] || '')}">${ui.icon('headphones')} 키 바꿔 듣기</button>` : ''; };
+  if (listOnly) return `<div class="ph-list">${mine.map((r) => recItem(r, false, null) + ks(r)).join('')}</div>`;
   return `<div class="cn-sec cn-sec-ref"><span class="cn-lab">참고 음원 <small>여기서도 · 라이브 악보에서도 키를 바꿔 들을 수 있어요</small></span>${mine.length ? `<div class="ph-list">${mine.map((r) => recItem(r, editable, null) + ks(r)).join('')}</div>` : ''}${up}</div>`;
 }
-function songCard(s, { editable, roster, byPos, sheets, tagSet, index, kind, bigForm, jumps, sheetTools, refs, back, changed }) {
-  const isFinal = kind === '결단';
-  const isClosing = kind === '폐회송';
-  const yt = s['유튜브'] ? ytLinkOf(s['유튜브']) : '';
-  const bpm = String(s['BPM'] || '').trim();
-  const edit = editable ? `<details class="ph-row-edit cn-edit">
-      <summary title="수정">${ui.icon('pencil')} 수정</summary>
+/* ---------- 곡 한 줄 (2026-12) — 순서 · 제목 · Key · BPM · 송폼은 늘 보이고, 듣기 · 악보는 작은 아이콘. 고치는 것(.c2-ed)은 「콘티 고치기」 때만 ---------- */
+const I2 = (d, s) => `<svg width="${s || 22}" height="${s || 22}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC2 = {
+  play: I2('<circle cx="12" cy="12" r="8.6"/><path d="M10.2 8.6v6.8l5.4-3.4z" fill="currentColor"/>', 23),
+  yt: I2('<rect x="2.8" y="5.4" width="18.4" height="13.2" rx="3.4"/><path d="M10.2 9.2v5.6l4.8-2.8z" fill="currentColor"/>', 23),
+  sheet: I2('<path d="M6 3.6h8.4L18.6 8v12.4H6z"/><path d="M14.2 3.8V8.2h4.2M9 12h6.6M9 15.6h6.6"/>'),
+  head: I2('<path d="M4.4 14.4v-2a7.6 7.6 0 0 1 15.2 0v2"/><rect x="3.6" y="13.6" width="4" height="6.4" rx="1.6"/><rect x="16.4" y="13.6" width="4" height="6.4" rx="1.6"/>', 23),
+  pen: I2('<path d="M5 19l1-4L16.2 4.8l3 3L9 18z"/><path d="M14 7l3 3"/>', 21),
+  grip: I2('<path d="M5 8.5h14M5 12h14M5 15.5h14"/>', 21),
+};
+function songCard(s, o) {
+  if (o.bigForm) return songCardWide(s, o);                                   // 방송팀 보기 전용 화면(routes/guest.js)은 예전 모양 그대로
+  const { editable, roster, byPos, sheets, tagSet, index, kind, jumps, refs, back, changed, mini } = o;
+  const isFinal = kind === '결단', isClosing = kind === '폐회송', side = isFinal || isClosing;
+  const title = String(s['제목'] || '').trim() || '(제목 없음)', keyT = String(s['Key'] || '').replace(/\s*-+>\s*/g, '→').trim(), bpm = String(s['BPM'] || '').trim();
+  const mine = (sheets || []).filter((f) => f['곡ID'] === s['ID']);
+  const yt = s['유튜브'] ? ytLinkOf(s['유튜브']) : '', vid = youtube.idOf(s['유튜브']);
+  const play = vid ? `<button type="button" class="c2-i c2-view" data-cn-playat="${esc(vid)}" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</button>`
+    : yt ? `<a class="c2-i c2-view" href="${esc(yt)}" target="_blank" rel="noopener" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</a>` : '';
+  const sheetBtn = mine.length ? `<button type="button" class="c2-i c2-view" data-cn-svopen aria-expanded="false" aria-label="${esc(title)} 악보 보기" title="악보 보기${mine.length > 1 ? ` (${mine.length}개)` : ''}">${IC2.sheet}</button>` : '';
+  const ed = editable && !mini ? `<button type="button" class="c2-i c2-ed" data-c2-pen aria-expanded="false" aria-label="${esc(title)} 고치기" title="곡 정보 고치기">${IC2.pen}</button>${side ? '' : `<button type="button" class="c2-i c2-ed c2-grip" data-cn-grip aria-label="끌어서 순서 바꾸기 (위·아래 방향키로도 옮겨요)" title="끌어서 순서 바꾸기">${IC2.grip}</button>`}` : '';
+  const jp = jumps && jumps[s['ID']];
+  const jump = jp && !mini ? `<button type="button" class="c2-jump c2-view" data-rp-jump="${esc(jp.src)}" data-rp-t="${jp.t}" data-rp-song="${esc(title)}" data-rp-kind="${esc(jp.kind || '')}" title="${jp.kind} ${jp.video ? '영상' : '녹음'} — 이 곡 시작(${mmss(jp.t)})부터 재생">${jp.kind} ${jp.video ? '영상' : '녹음'} ${mmss(jp.t)}부터</button>` : '';
+  const rf = mini ? [] : refsOfSong(refs, s['제목']);
+  return `<div class="cn-song c2${mini ? ' mini' : ''}${side ? ' side' : ''}" id="song-${esc(s['ID'])}" data-song="${esc(s['ID'])}">
+    <div class="c2-row">
+      <span class="c2-no${side ? '' : ' cn-no'}">${side ? '' : esc(index)}</span>
+      <span class="c2-t">${side ? `<small>${isFinal ? '설교 후' : '폐회송'}</small>` : ''}<b>${esc(title)}</b>${changedChip(changed && changed[s['ID']])}${s['팀'] && !mini ? `<i>${esc(s['팀'])}</i>` : ''}</span>
+      <span class="c2-k">${keyT ? `<b>${esc(keyT)}</b>` : ''}${bpm ? `<span>${esc(bpm)}</span>` : ''}</span>
+      ${mini ? '' : `<div class="c2-f">${s['송폼'] ? formChips(s['송폼']) : ''}</div>`}
+      <span class="c2-acts">${play}${sheetBtn}${ed}</span>
+      ${!mini && (s['비고'] || jump) ? `<div class="c2-n">${s['비고'] ? noteHtml(s['비고'], tagSet) : ''}${jump}</div>` : ''}
+    </div>
+    ${mini ? sheetPanelHtml(s, sheets, false) : sheetPanelHtml(s, sheets, editable)}
+    ${rf.length ? `<details class="c2-ref"><summary>참고 음원 ${rf.length}개</summary>${songRefHtml(s, refs, false, back, true)}</details>` : ''}
+    ${editable && !mini ? songEditHtml(s, { roster, byPos, back, isClosing, refs }) : ''}
+  </div>`;
+}
+/** 악보 — 아이콘을 누르면 펼쳐지는 칸(쪽마다 그림). 지우기 · 자르기 · 순서는 고칠 때만 · 악보가 없으면 고칠 때 「악보가 없어요. 올리기」 */
+function sheetPanelHtml(s, sheets, editable) {
+  const html = songSheetsHtml(s, sheets, editable, '', { split: true });
+  return html;
+}
+/** 곡 정보 고치기 — 연필을 누르면 열림 (제목 · 원곡팀 · Key · BPM · 송폼 · 유튜브 · 설명 · 지난 콘티에서 가져오기 · 참고 음원 · 삭제) */
+function songEditHtml(s, { roster, byPos, back, isClosing, refs }) {
+  return `<details class="ph-row-edit cn-edit c2-ed">
+      <summary>곡 정보 고치기</summary>
       <form method="post" action="/conti/songs/edit" class="ph-inlineform">
         <input type="hidden" name="__row" value="${s.__row}">
         <input type="hidden" name="team" value="${esc(s['팀ID'])}">${rowHidden(s)}
@@ -684,7 +742,15 @@ function songCard(s, { editable, roster, byPos, sheets, tagSet, index, kind, big
         <input type="search" class="cn-pullq" value="${esc(s['제목'] || '')}" placeholder="곡 제목으로 찾기" data-cn-pullq autocomplete="off">
         <div class="cn-pulllist" data-cn-pulllist><p class="ph-sub">불러오는 중…</p></div>
       </details>`}
-    </details>` : '';
+      ${songRefHtml(s, refs, true, back)}
+    </details>`;
+}
+function songCardWide(s, { editable, roster, byPos, sheets, tagSet, index, kind, bigForm, jumps, sheetTools, refs, back, changed }) {
+  const isFinal = kind === '결단';
+  const isClosing = kind === '폐회송';
+  const yt = s['유튜브'] ? ytLinkOf(s['유튜브']) : '';
+  const bpm = String(s['BPM'] || '').trim();
+  const edit = '';                                                         // 이 화면은 읽기 전용
   const jp = jumps && jumps[s['ID']];                                        // 녹음 · 영상에서 이 곡이 시작하는 곳부터
   const jumpBtn = jp ? `<button type="button" class="cn-recjump" data-rp-jump="${esc(jp.src)}" data-rp-t="${jp.t}" data-rp-song="${esc(s['제목'] || '')}" data-rp-kind="${esc(jp.kind || '')}" title="${jp.kind} ${jp.video ? '영상' : '녹음'} — 이 곡 시작(${mmss(jp.t)})부터 재생">${ui.icon(jp.video ? 'play' : 'headphones')}<span>${jp.video ? '영상' : '녹음'} ${mmss(jp.t)}</span></button>` : '';
   const keyCell = s['Key'] ? `<span class="cn-cell key"><i>KEY</i><b>${esc(String(s['Key']).replace(/\s*-+>\s*/g, '→'))}</b></span>` : '';
@@ -885,7 +951,25 @@ function songForm(kind, team, scope, roster, byPos, open) {
   <div data-a13-p="new" hidden>${addOneForm(kind, team, scope, roster, byPos, true)}</div>
   </div>`;
 }
-const addBtn = (open) => `<button type="button" class="v13-addbtn" aria-expanded="${!!open}" onclick="var w=this.closest('.ph-card').querySelector('[data-v13-add]');if(!w)return;w.hidden=!w.hidden;this.setAttribute('aria-expanded',String(!w.hidden));this.textContent=w.hidden?'+ 올리기':'닫기';if(!w.hidden)w.scrollIntoView({block:'nearest'})">${open ? '닫기' : '+ 올리기'}</button>`;
+/** 「찬양」 카드 — 곡 목록 하나에 콘티 · 설교 후 · 폐회송까지. 올리기 · 변경기록 · 순서 · 고치기는 「콘티 고치기」 를 눌렀을 때만 */
+function songsCard({ team, scope, w, songCtx, roster, byPos, histHref, chPick }) {
+  const empty = !w.conti.length, one = (x, kind) => songCard(x, Object.assign({ index: 1, kind }, songCtx));
+  const none = (t) => `<div class="c2-none"><span>${t}</span><em>아직 안 정했어요</em></div>`;
+  return `<div class="ph-card top-accent c2-card" data-c2="${esc(team + '|' + (scope.event || scope.date))}">
+    <div class="c2-head"><h2 class="ph-h2">찬양${empty ? '' : ` ${w.conti.length}곡`}</h2><button type="button" data-c2-edit aria-pressed="false">콘티 고치기</button></div>
+    <div class="c2-tools${empty ? '' : ' c2-ed'}">${addBtn(empty)}<a class="c2-tool c2-ed" href="${esc(histHref)}" title="누가 · 언제 · 무엇을 바꿨는지 · 되돌리기">변경기록</a></div>
+    ${songForm('콘티', team, scope, roster, byPos, empty)}
+    ${w.conti.length > 1 ? `<form method="post" action="/conti/songs/reorder" class="cn-rbar" data-cn-rbar hidden>
+      <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}<input type="hidden" name="ids" value="" data-cn-rids>
+      <p class="cn-rhint">순서를 바꿨어요. 저장할까요?</p>
+      <div class="cn-rbtns"><button type="button" class="cn-mini" data-cn-rcancel>취소</button><button type="submit" class="cn-mini pri">순서 저장</button></div>
+    </form>` : ''}
+    <div class="cn-songs" data-cn-sortable>${empty ? '<p class="ph-sub cn-empty">아직 곡이 없어요. 인도자가 곡을 올리면 알림으로 알려 드려요.</p>' : w.conti.map((x, i) => songCard(x, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))).join('')}</div>
+    <div class="c2-after">${w.final.length ? w.final.map((x) => one(x, '결단')).join('') : none('설교 후')}${w.closing.length ? w.closing.map((x) => one(x, '폐회송')).join('') : none('폐회송')}</div>
+    <div class="c2-ed c2-afteradd">${w.final.length ? '' : sameAsHtml(team, scope, w.conti) + songForm('결단', team, scope, roster, byPos, false)}${chPick || ''}${w.closing.length ? '' : songForm('폐회송', team, scope, roster, byPos, false)}${packBox(team, scope, w)}</div>
+  </div>`;
+}
+const addBtn = (open) => `<button type="button" class="v13-addbtn" aria-expanded="${!!open}" onclick="var w=this.closest('.ph-card').querySelector('[data-v13-add]');if(!w)return;w.hidden=!w.hidden;this.setAttribute('aria-expanded',String(!w.hidden));this.textContent=w.hidden?'곡 추가':'닫기';if(!w.hidden)w.scrollIntoView({block:'nearest'})">${open ? '닫기' : '곡 추가'}</button>`;
 
 function sheetItem(s, editable) {
   return `<div class="ph-list-item">
@@ -1164,6 +1248,11 @@ router.get('/conti', requireTeam, async (req, res) => {
 
   // event= 쿼리가 있고 실제로 이 팀의 주일 외 찬양면 "행사 모드" — 같은 날짜라도 주일예배와 완전히 분리된
   // 콘티·편성·악보·녹음·댓글. 없거나 못 찾으면 보통 때처럼 날짜 모드.
+  // 연습이 있는 날에는 「콘티」 메뉴가 금요 연습부터 열림 (날짜를 골라 들어온 것이 아닐 때만)
+  if (!req.query.date && !req.query.event && !guestAccess.isGuest(ctx.member)) {
+    const t = week.todayStr();
+    try { if ((await practiceView.groups(team, t, t)).some((g) => g.date === t && g.targets.length)) return spa.redirect(req, res, `/practice-conti?team=${encodeURIComponent(team)}&pd=${t}`); } catch (e) { /* 주일 콘티로 */ }
+  }
   const eventRow = await specialServiceById(team, String(req.query.event || '').trim());
   const date = eventRow ? eventRow['날짜'] : week.normalizeDate(req.query.date);
   const scope = { event: eventRow ? eventRow['ID'] : '', date };
@@ -1173,44 +1262,27 @@ router.get('/conti', requireTeam, async (req, res) => {
   const chPick = await closingPickerHtml(team, scope, w);
   const chg = await contiLog.changesSince(team, whoName(req), contiLog.keyOf(scope)).catch(() => ({ first: false, items: [] }));   // 내가 마지막으로 본 뒤 바뀐 것 (보면 확인 시각이 갱신됨)
 
-  let dayBanner = '';
   const allAssignRows = (await sheetsDb.readAll('찬양편성')).filter((r) => r['팀ID'] === team);
   const evs = (await specialServices(team)).map((e) => ({ id: e['ID'], name: String(e['이름'] || '주일 외 찬양'), date: e['날짜'] }));
-  // 달력 띠 — 주일 외 찬양(부흥회 등)는 같은 날짜라도 날짜 칸 옆에 따로 (눌러서 오감)
-  const pracRows = (await sheetsDb.readAll('연습일정')).filter((r) => r['팀ID'] === team);
-  const strip = pageShell.weekStrip({ basePath: '/conti', team, date, assignRows: allAssignRows, events: evs, pracRows, activeEvent: scope.event ? scope.event : '' });
-  if (scope.event) {
-    dayBanner = `<div class="ph-card ph-eventsbanner">
-      <p class="ph-sub">${esc(eventRow['이름'])} 콘티예요 — 주일예배와는 별도 기록입니다. <a href="/conti?team=${encodeURIComponent(team)}&date=${encodeURIComponent(date)}">이 날짜의 주일예배 콘티 보기 →</a></p>
-      <p class="ph-sub"><a href="/events?team=${encodeURIComponent(team)}">← 주일 외 찬양 목록으로</a></p>
-    </div>`;
-  }
-
-  const hero = pageShell.hero(scope.event
-    ? { eyebrow: `${team} · 주일 외 찬양 콘티`, title: eventRow['이름'], sub: week.labelKo(date) }
-    : { eyebrow: `${team} · 예배콘티`, title: '예배콘티', sub: week.labelKo(date) });
   const { byPos, roster, infoMap } = await weekAssignments(team, scope);
   const lineup = await lineupCard(team, scope, byPos, roster, infoMap, scope.event ? eventRow['이름'] : '', ctx.isAdmin);
-  let guestDay = '';
-  const gNames = guestDayNames(byPos, roster, infoMap);
-  if (gNames.length && !guestAccess.isGuest(ctx.member)) {                // 객원이 서는 날 — 그 날만 여는 공유 링크 (처음이면 만들어 둠)
-    // V13 — 객원 공유 링크는 화면에서 뺐어요 (이미 보낸 링크는 그대로 열림)
-  }
   const pinfo = await practiceInfo(team, scope, date);
-  const practice = scope.event ? practiceCard(team, pinfo) : practiceLine(team, pinfo, false);
-  // V13 — 큰 날짜 + ‹ › + 내가 서는지 한 줄
+  const practice = practiceLine(team, pinfo, false);
   const meName = String(ctx.member['이름'] || '').trim();
   const myPos = Object.keys(byPos || {}).filter((k) => (byPos[k] || []).some((x) => String(x['이름'] || '').trim() === meName));
-  const today = week.todayStr();
-  const dDays = Math.round((new Date(date + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
-  const dTxt = dDays === 0 ? '오늘' : dDays > 0 ? `D-${dDays}` : '지난 주일';
-  const cq = (d) => `/conti?team=${encodeURIComponent(team)}&date=${encodeURIComponent(d)}`;
-  const afterRows = afterRowsHtml(w);
-  const bigDate = `<section class="v13-bigdate" aria-label="${esc(week.labelKo(date))}">
-    <span class="v13-bd-k">주일 3부 예배 · ${dTxt}</span>
-    <div class="v13-bd-row"><a class="v13-bd-nav" href="${cq(week.shiftWeek(date, -1))}" aria-label="이전 주일">${ui.icon('prev')}</a><span class="v13-bd-d">${date.slice(5, 7)}<i>.</i>${date.slice(8, 10)}</span><a class="v13-bd-nav" href="${cq(week.shiftWeek(date, 1))}" aria-label="다음 주일">${ui.icon('next')}</a></div>
-    <p class="v13-bd-line">${myPos.length ? `<b>${esc(myPos.join(' · '))}</b>로 섬기는 주일입니다` : '섬기는 주일이 아닙니다'}</p>
-  </section>`;
+  const isGuestM = guestAccess.isGuest(ctx.member);
+  // 날짜 띠 — 주일과 주일 외 찬양을 날짜 순서대로 한 줄로 (lib/dateHead.js)
+  const cq = (d) => `/conti?team=${encodeURIComponent(team)}&date=${encodeURIComponent(d)}`, eq = (id) => `/conti?team=${encodeURIComponent(team)}&event=${encodeURIComponent(id)}`;
+  const mineKeys = new Set(allAssignRows.filter((r) => String(r['이름'] || '').trim() === meName).map((r) => (r['행사ID'] ? 'ev-' + r['행사ID'] : String(r['날짜']))));
+  const sun0 = scope.event ? prac.addDays(date, -dateHead.dowOf(date)) : date, days = [];
+  for (let i = -8; i <= 8; i++) { const d = week.shiftWeek(sun0, i); days.push({ date: d, href: cq(d), label: '주일', me: mineKeys.has(d), key: d }); }
+  evs.filter((e) => prac.isDate(e.date) && e.date >= days[0].date && e.date <= days[days.length - 1].date).forEach((e) => days.push({ date: e.date, href: eq(e.id), label: dateHead.shortEv(e.name), full: e.name, ev: true, me: mineKeys.has('ev-' + e.id), key: 'ev-' + e.id }));
+  days.sort((a, b) => a.date.localeCompare(b.date) || (a.ev ? 1 : 0) - (b.ev ? 1 : 0));
+  const evCal = {}; evs.filter((e) => prac.isDate(e.date)).forEach((e) => (evCal[e.date] = evCal[e.date] || []).push({ h: eq(e.id), n: e.name, me: mineKeys.has('ev-' + e.id) ? 1 : 0 }));
+  const meCal = {}; mineKeys.forEach((k) => { if (prac.isDate(k)) meCal[k] = 1; });
+  const head = dateHead.render({ mode: 'sun', items: days, cur: days.findIndex((d) => d.key === (scope.event ? 'ev-' + scope.event : date)), sub: [scope.event ? eventRow['이름'] : '', dateHead.away(date) || '지난 예배'].filter(Boolean).join(' · '), me: myPos.join(' · '),
+    sunHref: scope.event ? eq(scope.event) : cq(date), pracHref: isGuestM ? '' : `/practice-conti?team=${encodeURIComponent(team)}${pinfo.p && pinfo.p.date && !pinfo.p.none ? '&pd=' + encodeURIComponent(pinfo.p.date) : ''}`,
+    cal: { base: `/conti?team=${encodeURIComponent(team)}&date=`, me: meCal, ev: evCal }, calLink: isGuestM ? '' : `/events?team=${encodeURIComponent(team)}` });
   const tagSet = ALL_POSITIONS.concat(roster).sort((a, b) => b.length - a.length);
   const markSongs = songsForMarks(w);                                     // 녹음 플레이어 — 곡 시작 위치 찍기
   const songCtx = { editable: true, roster, byPos, sheets: w.sheets, tagSet, jumps: songJumps(w.recs), refs: w.recs.filter((r) => r['구분'] === '참고'), changed: changedSongs(chg) };
@@ -1219,54 +1291,16 @@ router.get('/conti', requireTeam, async (req, res) => {
 
   const content = `
   ${pageShell.hubNav('conti', team)}
-  ${scope.event ? hero : pageShell.hero({ barOnly: true })}
-  ${strip}
-  ${scope.event ? '' : bigDate}
-  ${dayBanner}
+  ${pageShell.hero({ barOnly: true })}
+  ${head}
   ${req.query.msg ? `<p class="ph-msg cn-topmsg" role="status">${esc(String(req.query.msg).slice(0, 200))}</p>` : ''}
-  ${changeCard(Object.assign({}, chg, { histHref: histUrl(team, scope) }), team)}
   ${(() => {
     const switcher = teamContext.teamSwitcher(ctx, { keep: scope.event ? { event: scope.event } : { date } });
-    return `<div class="ph-card cn-toolcard">${switcher}${contiToolbox({ team, scope, date, eventRow, w, kakao, stage: true, media }).replace('<!--v13-pline-->', practice)}</div>`;
+    return `<div class="ph-card cn-toolcard c2-top">${switcher}${contiToolbox({ team, scope, date, eventRow, w, kakao, stage: true, media }).replace('<!--v13-pline-->', practice)}</div>`;
   })()}
-
-
-  <div class="ph-card top-accent">
-    <div class="cn-cardhead"><h2 class="ph-h2">찬양</h2>${addBtn(!w.conti.length)}<a class="cn-mini cn-histbtn" href="${esc(histUrl(team, scope))}" title="누가 · 언제 · 무엇을 바꿨는지 · 되돌리기">${ui.icon('clipboard')} 변경기록</a>${w.conti.length > 1 ? `<button type="button" class="cn-mini" data-cn-reorder>${ui.icon('pencil')} 순서 바꾸기</button>` : ''}</div>
-    ${w.conti.length > 1 ? `<form method="post" action="/conti/songs/reorder" class="cn-rbar" data-cn-rbar hidden>
-      <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}<input type="hidden" name="ids" value="" data-cn-rids>
-      <p class="cn-rhint">손잡이를 끌어서 순서를 바꾼 뒤 <b>순서 저장</b>을 눌러 주세요.</p>
-      <div class="cn-rbtns"><button type="button" class="cn-mini" data-cn-rcancel>취소</button><button type="submit" class="cn-mini pri">순서 저장</button></div>
-    </form>` : ''}
-    <div class="cn-songs" data-cn-sortable>${w.conti.length ? w.conti.map((s, i) => songCard(s, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))).join('') : '<p class="ph-sub cn-empty">아직 곡이 없어요. 인도자가 곡을 올리면 알림(종)으로 알려 드려요.</p>'}</div>
-    ${songForm('콘티', team, scope, roster, byPos, !w.conti.length)}
-    ${packBox(team, scope, w)}
-  </div>
-
-  <section class="ph-card v13-after"><div class="v13-sechead"><h2 class="ph-h2">말씀 후</h2></div>
-    ${afterRows}
-    <details class="v13-more v13-after-edit"><summary>말씀 후 곡 올리기 · 고치기</summary>
-  <div class="ph-card">
-    <h2 class="ph-h2">설교 후 찬양</h2>
-    <div class="cn-songs">${w.final.length ? w.final.map((s) => songCard(s, Object.assign({ index: 1, kind: '결단' }, songCtx))).join('') : '<p class="ph-sub">아직 없어요. 한 곡만 올릴 수 있어요.</p>'}</div>
-    ${w.final.length ? '' : sameAsHtml(team, scope, w.conti) + songForm('결단', team, scope, roster, byPos, null)}
-  </div>
-
-  <div class="ph-card">
-    <h2 class="ph-h2">폐회송</h2>
-    <p class="ph-sub">축도 직전에 부르는 곡이에요. "관리"에서 기본값을 정해두면 매주 자동으로 들어가요 — 이번 주만 다르면 아래에서 고쳐 주세요.</p>
-    <div class="cn-songs">${w.closing.length ? w.closing.map((s) => songCard(s, Object.assign({ index: 1, kind: '폐회송' }, songCtx))).join('') : '<p class="ph-sub">아직 없어요. "관리"에서 폐회송을 정해주세요. 한 곡만 올릴 수 있어요.</p>'}</div>
-    ${chPick}
-    ${w.closing.length ? '' : songForm('폐회송', team, scope, roster, byPos, null)}
-  </div>
-
-    </details>
-  </section>
-
+  ${changeCard(Object.assign({}, chg, { histHref: histUrl(team, scope) }), team)}
+  ${songsCard({ team, scope, w, songCtx, roster, byPos, histHref: histUrl(team, scope), chPick })}
   ${lineup}
-  
-
-
   ${recsAndShare(w, team, scope, markSongs, 'cn-recs', { admin: !!(req.ctx && req.ctx.isAdmin && !guestAccess.isGuest(req.ctx.member)) })}
   `;
   spa.send(req, res, content, { title: scope.event ? `${team} ${eventRow['이름']}` : `${team} 예배콘티` });
@@ -1592,33 +1626,21 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
   const q = (d) => `/practice-conti?team=${encodeURIComponent(team)}&pd=${encodeURIComponent(d)}`;
   const me = String(ctx.member['이름'] || '').trim();
 
-  // 날짜 띠 — 예배콘티의 달력 띠와 같은 모양, 칸 아래에는 "몇 주치"를 적음
-  const strip = gs.length ? `<div class="ph-wstrip pc-strip"><div class="ph-wstrip-scroll">${gs.map((g) => {
-    const dd = new Date(g.date + 'T12:00:00'), on = cur && g.date === cur.date;
-    const sub = g.targets.length > 1 ? `${g.targets.length}개 콘티` : (g.targets[0].event ? g.targets[0].name : `${Number(g.targets[0].date.slice(5, 7))}/${Number(g.targets[0].date.slice(8, 10))} 주일`);
-    return `<a class="ph-wstrip-cell pc-cell${on ? ' on' : ''}${g.date < today ? ' past' : ''}${g.targets.length > 1 ? ' multi' : ''}" href="${q(g.date)}"${on ? ' aria-current="page"' : ''}>
-      <span class="ph-wstrip-month">${dd.getMonth() + 1}월 · ${DOW[dd.getDay()]}</span>
-      <span class="ph-wstrip-day">${dd.getDate()}</span>
-      <span class="ph-wstrip-ratio">${esc(sub)}</span>
-    </a>`; }).join('')}</div></div>` : '';
-
   let body;
   if (!cur) {
     body = `<div class="ph-card"><p class="ph-sub">지난 3주 · 앞으로 8주 안에 정해진 연습이 없어요. 연습일은 <a href="/schedule?team=${encodeURIComponent(team)}">스케줄표</a>에서 정해요.</p></div>`;
   } else {
     const [assignAll, offAll, infoMap] = await Promise.all([sheetsDb.readAll('찬양편성'), sheetsDb.readAll('불가일정'), avatar.teamInfoMap(team)]);
     const A = assignAll.filter((r) => r['팀ID'] === team), O = offAll.filter((r) => r['팀ID'] === team);
-    // V13 — 큰 날짜(연습일) + ‹ › 이전/다음 연습 + 한 줄
-    const gi = gs.indexOf(cur), prevG = gs[gi - 1], nextG = gs[gi + 1];
+    // 날짜 띠 — 연습 날만 (lib/dateHead.js)
     const dd0 = Math.round((new Date(cur.date + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
-    const dowK = '일월화수목금토'[new Date(cur.date + 'T12:00:00').getDay()];
-    const navA = (g, dir) => g ? `<a class="v13-bd-nav" href="${q(g.date)}" aria-label="${dir} 연습 ${Number(g.date.slice(5, 7))}월 ${Number(g.date.slice(8, 10))}일">${ui.icon(dir === '이전' ? 'prev' : 'next')}</a>` : '<span class="v13-bd-nav" style="visibility:hidden"></span>';
-    const head = `<section class="v13-bigdate" aria-label="이번 연습">
-      <span class="v13-bd-k">${dowK === '일' ? '주일' : dowK + '요일'} 연습 · ${dd0 < 0 ? '마침' : dd0 === 0 ? '오늘' : 'D-' + dd0}</span>
-      <div class="v13-bd-row">${navA(prevG, '이전')}<span class="v13-bd-d">${cur.date.slice(5, 7)}<i>.</i>${cur.date.slice(8, 10)}</span>${navA(nextG, '다음')}</div>
-      <p class="v13-bd-line">${cur.targets.length > 1 ? `이 날 주일 콘티 ${cur.targets.length === 2 ? '두' : cur.targets.length} 개를 함께 연습해요` : esc(cur.targets.map((t) => practiceView.targetName(t)).join(' · ')) + ' 콘티를 연습해요'}</p>
-    </section>`;
-    const pnote = `<a class="v13-pline" href="/schedule?team=${encodeURIComponent(team)}"><span class="k">연습</span><span class="t">${esc(cur.note || '시간 · 장소 미정')}</span>${dd0 < 0 ? '<span class="s">마침</span>' : ''}</a>`;
+    const posOf = (t) => ALL_POSITIONS.filter((p) => A.some((r) => (t.event ? r['행사ID'] === t.event : (!r['행사ID'] && r['날짜'] === t.date)) && String(r['이름'] || '').trim() === me && canonicalPosition(String(r['포지션'] || '').trim()) === p));
+    const items = gs.map((g) => ({ date: g.date, href: q(g.date), label: dateHead.DOW[dateHead.dowOf(g.date)], full: '연습', me: g.targets.some((t) => posOf(t).length) }));
+    const only = {}, t0 = cur.targets[0]; items.forEach((x) => { only[x.date] = { h: x.href, n: '연습', me: x.me ? 1 : 0 }; });
+    const myP = []; cur.targets.forEach((t) => posOf(t).forEach((p) => { if (!myP.includes(p)) myP.push(p); }));
+    const head = dateHead.render({ mode: 'prac', items, cur: gs.indexOf(cur), sub: [dd0 < 0 ? '마친 연습' : dateHead.away(cur.date), cur.note || '시간 · 장소 미정'].filter(Boolean).join(' · '), me: cur.targets.length > 1 ? '' : myP.join(' · '),
+      sunHref: t0 ? `/conti?team=${encodeURIComponent(team)}&${t0.event ? 'event=' + encodeURIComponent(t0.event) : 'date=' + encodeURIComponent(t0.date)}` : `/conti?team=${encodeURIComponent(team)}`, pracHref: q(cur.date), cal: { only } });
+    const pnote = cur.targets.length > 1 ? '<span class="v13-pline"><span class="t">이 날 두 콘티를 함께 연습해요</span></span>'.replace('두 콘티', cur.targets.length === 2 ? '두 주일 콘티' : `콘티 ${cur.targets.length}개`) : '<span class="v13-pline"></span>';
     const cards = [];
     const tabInfo = [];
     for (const t of cur.targets) {
@@ -1646,29 +1668,13 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
       const coming = people.filter((x) => !x.off), away = people.filter((x) => x.off);
       const contiHref = contiUrl(team, scope);
       const kakao = kakaoFor({ date: t.date, scope, eventRow, pinfo, w, byPos, infoMap: wInfo });
-      const sec = (title, list, extra) => (list.length || extra ? `<div class="pc-sec"><h3>${title}</h3>${list.length ? `<div class="cn-songs">${list.join('')}</div>` : '<p class="ph-sub">아직 올라온 곡이 없어요.</p>'}${extra || ''}</div>` : '');
-      const songsHtml = sec('콘티', w.conti.map((s, i) => songCard(s, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))), `<div class="pc-add">${songForm('콘티', team, scope, roster, byPos, !w.conti.length)}</div>`)
-        + sec('설교 후 찬양', w.final.map((s) => songCard(s, Object.assign({ index: 1, kind: '결단' }, songCtx))))
-        + sec('폐회송', w.closing.map((s) => songCard(s, Object.assign({ index: 1, kind: '폐회송' }, songCtx))));
       const tIdx = cards.length;
       tabInfo.push({ i: tIdx, name: practiceView.targetName(t), date: t.date, mine: (people.find((x) => x.name === me) || {}).pos || null, away: !!(people.find((x) => x.name === me && x.off)) });
       const lineupT = await lineupCard(team, scope, byPos, roster, wInfo, t.event ? t.name : '', ctx.isAdmin);
       cards.push(withBack(`<section class="pc-target" id="pc-t-${tIdx}" aria-label="${esc(practiceView.targetName(t))} 콘티"${tIdx === 0 ? '' : ' hidden'}>
+        <div class="ph-card cn-toolcard c2-top">${contiToolbox({ team, scope, date: t.date, eventRow, w, kakao, stage: true, media: await mediaInfo(ctx, team, scope) })}</div>
         ${changeCard(Object.assign({}, chg, { histHref: hHref }), team)}
-        <div class="ph-card cn-toolcard">${contiToolbox({ team, scope, date: t.date, eventRow, w, kakao, stage: true, media: await mediaInfo(ctx, team, scope) })}</div>
-        <div class="ph-card top-accent">
-          <div class="cn-cardhead"><h2 class="ph-h2">찬양</h2>${addBtn(!w.conti.length)}<a class="cn-mini cn-histbtn" href="${esc(hHref)}" title="누가 · 언제 · 무엇을 바꿨는지 · 되돌리기">${ui.icon('clipboard')} 변경기록</a></div>
-          <div class="cn-songs">${w.conti.length ? w.conti.map((s, i) => songCard(s, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))).join('') : '<p class="ph-sub">아직 올라온 곡이 없어요.</p>'}</div>
-          ${songForm('콘티', team, scope, roster, byPos, !w.conti.length)}
-          ${packBox(team, scope, w)}
-        </div>
-        <section class="ph-card v13-after"><div class="v13-sechead"><h2 class="ph-h2">말씀 후</h2></div>
-          ${afterRowsHtml(w)}
-          <details class="v13-more v13-after-edit"><summary>말씀 후 곡 올리기 · 고치기</summary>
-            <div class="ph-card"><h2 class="ph-h2">설교 후 찬양</h2><div class="cn-songs">${w.final.map((s) => songCard(s, Object.assign({ index: 1, kind: '결단' }, songCtx))).join('')}</div>${w.final.length ? '' : sameAsHtml(team, scope, w.conti) + songForm('결단', team, scope, roster, byPos, null)}</div>
-            <div class="ph-card"><h2 class="ph-h2">폐회송</h2><div class="cn-songs">${w.closing.map((s) => songCard(s, Object.assign({ index: 1, kind: '폐회송' }, songCtx))).join('')}</div>${chPick}${w.closing.length ? '' : songForm('폐회송', team, scope, roster, byPos, null)}</div>
-          </details>
-        </section>
+        ${songsCard({ team, scope, w, songCtx, roster, byPos, histHref: hHref, chPick })}
         ${lineupT.replace(/<\/div>\s*$/, `${away.length ? `<p class="lu-guests pc-away">연습 불참 · ${esc(away.map((x) => x.name).join(', '))}</p>` : ''}</div>`)}
         ${recsAndShare(w, team, scope, songsForMarks(w), '', { admin: !!(ctx.isAdmin && !isGuest) })}
       </section>`, q(cur.date)));
@@ -1681,7 +1687,6 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
   const content = `
   ${pageShell.hubNav('practice', team)}
   ${pageShell.hero({ barOnly: true })}
-  ${strip}
   ${teamContext.teamSwitcher(ctx, {}) ? `<div class="ph-card">${teamContext.teamSwitcher(ctx, {})}</div>` : ''}
   ${body}`;
   spa.send(req, res, content, { title: `${team} 연습 콘티` });
@@ -2684,11 +2689,18 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
   const scope = { event: eventRow ? eventRow['ID'] : '', date };
   const w = await loadWeek(team, scope);
   const KINDS = [['연습', (r) => r['구분'] !== '예배' && r['구분'] !== '참고'], ['예배', (r) => r['구분'] === '예배'], ['참고', (r) => r['구분'] === '참고']];
+  // 레코딩 — 이 날짜에 아직 녹음이 없으면 가장 최근에 올라온 지난 녹음을 열어 줌 (from = 돌아갈 콘티)
+  const from = String(req.query.from || '');
+  const past = (await sheetsDb.readAll('녹음')).filter((r) => r['팀ID'] === team && !r['행사ID'] && r['구분'] !== '참고' && String(r['날짜'] || '') < date && recSrc(r)).sort((a, b) => String(b['날짜']).localeCompare(String(a['날짜'])));
+  if (req.query.auto && !w.recs.some((r) => r['구분'] !== '참고' && recSrc(r)) && past[0]) {
+    const u = new URLSearchParams({ team, date: past[0]['날짜'], kind: past.some((r) => r['날짜'] === past[0]['날짜'] && r['구분'] === '예배') ? '예배' : '연습', from: scope.event ? 'ev-' + scope.event : date });
+    return spa.redirect(req, res, '/conti/listen?' + u.toString());
+  }
   const kind = KINDS.some((k) => k[0] === req.query.kind) ? String(req.query.kind) : (w.recs.some(KINDS[0][1]) ? '연습' : w.recs.some(KINDS[1][1]) ? '예배' : '연습');
   const list = w.recs.filter(KINDS.find((k) => k[0] === kind)[1]).filter((r) => recSrc(r));
   const cur = list.find((r) => String(r['ID']) === String(req.query.id || '')) || list[0] || null;
-  const q = (o) => { const u = new URLSearchParams(Object.assign({ team }, scope.event ? { event: scope.event } : { date }, o)); return `/conti/listen?${u.toString()}`; };
-  const back = contiUrl(team, scope);
+  const q = (o) => { const u = new URLSearchParams(Object.assign({ team }, scope.event ? { event: scope.event } : { date }, from ? { from } : {}, o)); return `/conti/listen?${u.toString()}`; };
+  const back = from ? contiUrl(team, /^ev-/.test(from) ? { event: from.slice(3) } : { date: week.normalizeDate(from) }) : contiUrl(team, scope);
   const all = [].concat(w.conti, w.final, w.closing);
   const songs = all.map((x) => ({ id: String(x['ID'] || ''), k: String(x['제목'] || '제목 없음'), key: String(x['Key'] || '').replace(/\s*-+>\s*/g, ' → '), bpm: String(x['BPM'] || '') }));
   const dd = new Date(date + 'T12:00:00');
@@ -2696,7 +2708,7 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
   const tabs = KINDS.map(([k, f]) => { const n = w.recs.filter(f).length; return `<a class="${k === kind ? 'on' : ''}" href="${q({ kind: k })}" aria-current="${k === kind ? 'page' : 'false'}">${k === '참고' ? '참고 음원' : k}${n ? ` · ${n}` : ''}</a>`; }).join('');
   let body;
   if (!cur) {
-    body = `<p class="ls13-empty">아직 ${kind === '참고' ? '참고 음원이' : kind + ' 녹음이'} 없어요. <a href="${back}#cn-recs">콘티 화면에서 올리기</a></p>`;
+    body = `<p class="ls13-empty">아직 ${kind === '참고' ? '참고 음원이' : kind + ' 녹음이'} 없어요. <a href="${back}#cn-recs">콘티 화면에서 올리기</a></p>${(() => { const p0 = kind === '참고' ? null : past.find((r) => (r['구분'] === '예배') === (kind === '예배')); return p0 ? `<p class="ls13-empty"><a href="/conti/listen?${esc(new URLSearchParams({ team, date: p0['날짜'], kind, from: from || (scope.event ? 'ev-' + scope.event : date) }).toString())}">지난 ${kind} 녹음 듣기 · ${dateHead.ko(p0['날짜'])}</a></p>` : ''; })()}`;
   } else {
     const src = recSrc(cur), marks = cleanMarks(cur['구간']);
     const rDate = String(cur['날짜'] || date), rd = new Date(rDate + 'T12:00:00');
@@ -3158,7 +3170,7 @@ module.exports.setLiveNotify = setLiveNotify;
 module.exports.scheduleOf = scheduleOf;
 // 방송팀 보기 전용 화면(routes/guest.js)이 같은 조회 · 카드 모양을 쓰도록
 module.exports.shared = {
-  loadWeek, songCard, packageSheetsCard, commentItem, practiceInfo, practiceCard, specialServices, specialServiceById, scopeFields, formChips,
+  quickHtml, loadWeek, songCard, packageSheetsCard, commentItem, practiceInfo, practiceCard, specialServices, specialServiceById, scopeFields, formChips,
   // 악보 올리기(파일 · 링크 · 웹에서 찾은 이미지 → PDF) — 관리자의 "폐회송 악보 올리기"(routes/admin.js)도 똑같이 씀
   webSheetFile, titleFromFile, titleFromLink,
   // 인쇄용 PDF 패키지 만들기 — 방송팀 보기 전용 화면(routes/guest.js)도 읽기 전용으로 똑같이 씀

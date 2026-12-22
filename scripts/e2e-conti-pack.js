@@ -62,9 +62,12 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', serviceWorkers: 'block' });
   const page = await ctx.newPage(), errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('dialog', (d) => d.accept());
   const shot = async (sel, n) => { if (SHOT) await page.locator(sel).first().screenshot({ path: path.join(SHOT, n + '.png') }); };
+  const edit = async () => { if (!await page.evaluate(() => document.documentElement.classList.contains('cn-editing'))) await page.locator('[data-c2-edit]').first().click(); };
   await page.goto(URL0);
 
   console.log('■ 올리기');
+  ok(!await page.locator('.v13-addbtn:visible').count() && !await page.locator('[data-c2-pen]:visible').count(), '볼 때는 고치는 단추가 안 보임');
+  await edit();
   ok(!/여러 곡 악보 한 파일로|한꺼번에/.test(await page.content()), '여러 곡 한 번에 올리기는 없어짐');
   await page.click('.v13-addbtn');
   ok(await page.locator('[data-ci-way]:visible').count() === 2 && !await page.locator('[data-a13-p]:visible').count(), '올리기 → 두 가지만 보임');
@@ -102,7 +105,7 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   pack('PACKAPACKAPACKA', PACK);
   const F = '.cn-packitem:last-of-type .cn-packedit form ';
   const vals = () => page.$$eval(F + '[data-cn-pages]', (a) => a.map((x) => x.value));
-  const openPack = async () => { await page.goto(URL0); await page.click('.cn-pack > summary'); await page.locator('.cn-packedit > summary').last().click(); await page.waitForSelector(F + '.cn-splitth'); await sleep(800); };
+  const openPack = async () => { await page.goto(URL0); await edit(); await page.click('.cn-pack > summary'); await page.locator('.cn-packedit > summary').last().click(); await page.waitForSelector(F + '.cn-splitth'); await sleep(800); };
   await openPack();
   let v = await vals();
   ok(JSON.stringify(v) === '["4","2-3","5-6",""]', '목차는 건너뛰고 순서가 달라도 페이지를 찾음 · 악보 있는 곡은 비워 둠', v);

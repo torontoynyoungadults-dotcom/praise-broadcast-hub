@@ -12,7 +12,7 @@
   if (window.D && D.positions) D.positions = D.positions.filter(function (p) { return !BCAST13[p.key]; });
   var SH = { 인도자: '인도', 남성싱어: '남싱', 여성싱어: '여싱', 어쿠기타: '어쿠', 방송총괄: '방송총괄' };
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
-  var CARD_ORDER = ['피아노', '신디', '드럼', '베이스', '일렉', '어쿠기타', '남성싱어', '여성싱어', '음향', 'PPT', '방송총괄'];
+  var CARD_ORDER = ['남성싱어', '여성싱어', '피아노', '신디', '드럼', '베이스', '일렉', '어쿠기타', '음향', 'PPT', '방송총괄'];
   var GROUP_OF = { 인도자: '싱어', 남성싱어: '싱어', 여성싱어: '싱어', 피아노: '세션', 신디: '세션', 드럼: '세션', 베이스: '세션', 일렉: '세션', 어쿠기타: '세션', 음향: '방송', PPT: '방송', 방송총괄: '방송' };
   var KIND_COLS = { sing: ['인도자', '남성싱어', '여성싱어'], keys: ['피아노', '신디'], drum: ['드럼'], bass: ['베이스'], egt: ['일렉'], agt: ['어쿠기타'] };
   var ICONS = (window.__HUB__ && window.__HUB__.icons13) || {};
@@ -47,29 +47,32 @@
 
   function shownRows() { var rows = stShown(); if (ST.onlyTbd) rows = rows.filter(function (r) { return tbd(r).length; }); return rows; }
 
-  /* 보기 탭 — 세 보기 모두 흑녹 띠 안 (같은 모양) */
-  function tabs(dark) {
-    return '<div class="s13-tabs' + (dark ? ' dark' : '') + '" role="tablist" aria-label="보기">' + [['card', '카드'], ['table', '표'], ['cal', '달력']].map(function (v) {
+  /* 보기 — 「팀 전체」 제목 옆 (목록 · 표 · 달력) */
+  function tabs() {
+    return '<div class="s14-views s13-tabs" role="tablist" aria-label="보기">' + [['card', '목록'], ['table', '표'], ['cal', '달력']].map(function (v) {
       return '<button type="button" role="tab" aria-selected="' + (ST.view === v[0]) + '" class="' + (ST.view === v[0] ? 'on' : '') + '" onclick="st13View(\'' + v[0] + '\')">' + v[1] + '</button>';
     }).join('') + '</div>';
   }
+  function koD(d) { return Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일'; }
+  function pracKo(r) { var p = r.practice; return !p || p.unset || (!p.date && !p.none) ? '연습 미정' : p.none ? '연습 없음' : '연습 ' + koD(p.date); }
+  window.st14Go = function (key) { ST.view = 'card'; ST.open13 = key; ST.all14 = true; render(); setTimeout(function () { var e = document.getElementById('s13-' + key); if (e) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 30); };
+  window.st14Cal = function () { ST.calOpen = !ST.calOpen; render(); };
 
-  /* 위 — 내 일정 (흑녹) */
+  /* 위 — 다음 차례 한 문장 (흑녹) + 자주 하는 두 가지 + 그다음 내 차례 */
   function topMine() {
-    var t = today(), html = '';
-    if (D.who) {
-      var up = (ST.rows || []).filter(function (r) { return r.date >= t && mine(r).length; }).slice(0, 4);
-      var offs = (ST.mine || []).filter(function (x) { return (x.day || x.date) >= t; });
-      html = '<h1 id="s13-mine-h">내 일정</h1><div class="s13-mis">' + (up.length ? up.map(function (r) {
-        return '<button type="button" class="s13-mi" onclick="st13View(\'card\');ST.open13=\'' + q(r.key) + '\';render();setTimeout(function(){var e=document.getElementById(\'s13-' + q(r.key) + '\');if(e)e.scrollIntoView({block:\'center\'});},30)">' +
-          '<span class="d">' + dot(r.date) + '</span><span class="m"><b>' + esc(mine(r).map(lab).join(' · ')) + (r.event ? ' · ' + esc(r.event.name) : '') + '</b><small>' + esc(pracTxt(r, true) + (r.event ? '' : ' · ' + times())) + '</small></span><span class="n">' + dday(r.date) + '</span></button>';
-      }).join('') : '<p class="s13-none">앞으로 서는 날이 없어요</p>') + '</div>' +
-        '<div class="s13-offs"><span class="k">안 되는 날</span>' + (offs.length ? offs.slice(0, 8).map(function (x) { return '<span class="c">' + esc(md(x.day || x.date)) + '</span>'; }).join('') : '<span class="z">없음</span>') +
-        '<button type="button" class="s13-fix" onclick="offToggle()" aria-expanded="' + (!!ST.offOpen) + '">' + (ST.offOpen ? '접기' : (offs.length ? '고치기' : '날짜 고르기')) + '</button></div>' +
-        (ST.offOpen ? '<div class="s13-offcard">' + stOffCard() + '</div>' : '') +
-        '<a class="s13-genlink" href="/schedule/generate?team=' + encodeURIComponent(HUB.team || '') + '"><span><small>2주마다 금요일 · 금요찬양기도회 · 공휴일 빼고</small>연습 일정 미리 만들기</span><i>›</i></a>' + '<div class="s13-cal2"><button type="button" data-mysched data-team="' + esc(HUB.team || '') + '">내 일정 캘린더 구독</button><a href="/cal/google/connect?team=' + encodeURIComponent(HUB.team || '') + '">구글 캘린더 연동</a></div>';
-    }
-    return '<section class="s13-top" aria-labelledby="s13-mine-h">' + html + tabs(true) + '</section>';
+    if (!D.who) return '';
+    var t = today(), up = (ST.rows || []).filter(function (r) { return r.date >= t && mine(r).length; }), n = up[0], team = encodeURIComponent(HUB.team || '');
+    var offs = (ST.mine || []).filter(function (x) { return (x.day || x.date) >= t; });
+    var jongseong = function (w) { var c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c % 28 > 0; };
+    var pos = n ? mine(n).map(function (p) { return p.label || lab(p); }).join(' · ') : '';
+    var hd = n ? '<h1 id="s13-mine-h">다음 차례는 ' + koD(n.date) + (n.event ? ' ' + esc(n.event.name) : '') + ',<br><b>' + esc(pos) + '</b>' + (jongseong(pos) ? '이에요' : '예요') + '</h1><p>' + esc(pracKo(n)) + (n.event || !times() ? '' : '<br>당일 ' + esc(times().replace(' · ', ', '))) + '</p>'
+      : '<h1 id="s13-mine-h">정해진 다음 차례가 없어요</h1><p>편성되면 알림으로 알려 드려요</p>';
+    var rest = up.slice(1, 5);
+    return '<section class="s13-top s14-top" aria-labelledby="s13-mine-h">' + hd + '</section>' +
+      '<div class="s14-acts"><button type="button" class="s13-fix pri" onclick="offToggle()" aria-expanded="' + (!!ST.offOpen) + '">' + (ST.offOpen ? '다 골랐어요' : '안 되는 날 알리기') + '</button><button type="button" onclick="st14Cal()" aria-expanded="' + (!!ST.calOpen) + '">캘린더에 넣기</button></div>' +
+      (ST.calOpen ? '<div class="s14-cal"><button type="button" data-mysched data-team="' + esc(HUB.team || '') + '"><b>아이폰 · 맥 캘린더</b><small>내 일정이 저절로 들어와요</small></button><a href="/cal/google/connect?team=' + team + '"><b>구글 캘린더</b><small>구글 계정과 이어요</small></a></div>' : '') +
+      (ST.offOpen ? '<div class="s13-offcard s14-off">' + stOffCard() + '</div>' : offs.length ? '<p class="s14-offs">안 된다고 알린 날: ' + offs.slice(0, 8).map(function (x) { return esc(koD(x.day || x.date)); }).join(', ') + '</p>' : '') +
+      (rest.length ? '<section class="s14-sec"><h2>그다음 내 차례</h2>' + rest.map(function (r) { return '<button type="button" class="s14-mi" onclick="st14Go(\'' + q(r.key) + '\')"><b>' + koD(r.date) + '</b><span>' + esc(r.event ? r.event.name : pracKo(r)) + '</span><em>' + esc(mine(r).map(function (p) { return p.label || lab(p); }).join(' · ')) + '</em></button>'; }).join('') + '</section>' : '');
   }
 
   function rangeSel() { return '<label><span>기간</span><select onchange="stRange(this.value)">' + ST_RANGES.map(function (x) { return '<option value="' + x[0] + '"' + (ST.range === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>'; }
@@ -77,40 +80,41 @@
   /* 카드 */
   function cards() {
     var people = (D.members || []).map(function (m) { return m.name; });
-    var top = '<div class="s13-filt">' + rangeSel() +
+    var top = '<details class="s14-filt"' + (ST.filt14 || ST.onlyTbd || (ST.hl && ST.hl !== D.who) ? ' open' : '') + ' ontoggle="ST.filt14=this.open"><summary>기간 · 사람 고르기</summary><div class="s13-filt">' + rangeSel() +
       '<label><span>사람 강조</span><select onchange="ST.hl=this.value;render();"><option value="">없음</option>' + people.map(function (n) { return '<option value="' + esc(n) + '"' + (n === ST.hl ? ' selected' : '') + '>' + esc(dispName(n)) + (n === D.who ? ' (나)' : '') + '</option>'; }).join('') + '</select></label></div>' +
-      '<label class="s13-chk"><input type="checkbox"' + (ST.onlyTbd ? ' checked' : '') + ' onchange="st13Tbd(this.checked)"><span>미정 자리 있는 날만 보기</span></label>';
+      '<label class="s13-chk"><input type="checkbox"' + (ST.onlyTbd ? ' checked' : '') + ' onchange="st13Tbd(this.checked)"><span>빈 자리 있는 날만 보기</span></label></details>';
     var rows = shownRows(), t = today(), pm = posMap();
     if (!rows.length) return top + '<p class="s13-empty">이 기간에 보여 줄 날이 없어요.</p>';
     if (ST.open13 === undefined) { var f = rows.filter(function (r) { return r.date >= t && mine(r).length; })[0] || rows.filter(function (r) { return r.date >= t; })[0]; ST.open13 = f ? f.key : ''; }
+    // 끝쪽에 아직 아무도 안 정해진 주일들은 한 줄로 (누르면 펼침)
+    var tail = rows.length; if (!ST.all14 && !ST.onlyTbd) { while (tail > 0 && !rows[tail - 1].event && rows[tail - 1].date >= t && tbd(rows[tail - 1]).length === cols().length && rows[tail - 1].key !== ST.open13) tail--; if (rows.length - tail < 2) tail = rows.length; }
+    var hidden = rows.slice(tail); rows = rows.slice(0, tail);
     var out = '', last = '';
     rows.forEach(function (r) {
       var mo = r.date.slice(0, 7);
       if (mo !== last) { if (last) out += '</section>'; last = mo; out += '<section class="s13-mon"><h2><span>' + Number(mo.split('-')[1]) + '월</span>' + (mo.slice(0, 4) !== t.slice(0, 4) ? '<small>' + mo.slice(0, 4) + '</small>' : '') + '<i></i></h2>'; }
       var my = mine(r), mo2 = offOf(r.key), td = tbd(r), open = ST.open13 === r.key;
+      var bl = td.length === cols().length ? '아직 편성 전' : td.length ? td.length + '자리 비었어요' : '';
       var tag = my.length ? '<span class="tag on">나 ' + esc(my.map(lab).join(' · ')) + '</span>' : mo2 ? '<span class="tag">' + esc(stMineTag(mo2, r)) + '</span>' : '';
-      var wd = r.event ? DOW[dt(r.date).getDay()] + ' · ' + esc(r.event.name) : '주일';
-      var sub = (open && my.length && !r.event) ? [pracTxt(r), times()].filter(Boolean).join(' · ')
-        : [pracTxt(r), td.length ? '미정 ' + td.map(lab).join(' · ') : ''].filter(Boolean).join(' · ');
-      var head = '<button type="button" class="s13-rh" onclick="st13Open(\'' + q(r.key) + '\')" aria-expanded="' + open + '"><span class="d"><b>' + dot(r.date) + '</b><small>' + wd + '</small></span>' +
-        '<span class="m"><span>' + (lead(r) ? '인도 ' + esc(lead(r)) : '<em>인도 미정</em>') + '</span><small>' + esc(sub) + '</small></span>' + tag + '</button>';
+      var head = '<button type="button" class="s13-rh s14-rh" onclick="st13Open(\'' + q(r.key) + '\')" aria-expanded="' + open + '"><span class="d"><b>' + koD(r.date) + '</b>' + (r.event ? '<small>' + esc(r.event.name) + '</small>' : '') + '</span>' +
+        '<span class="m">' + (lead(r) ? '인도 ' + esc(lead(r)) : '') + (open ? '<small>' + esc(pracKo(r)) + '</small>' : bl ? '<small class="bl">' + bl + '</small>' : '') + '</span>' + tag + '</button>';
       if (!open) { out += '<div class="s13-row' + (r.event ? ' ev' : '') + (r.date < t ? ' past' : '') + '" id="s13-' + esc(r.key) + '">' + head + '</div>'; return; }
       var off = offMap(r.off), edit = D.canEdit && !ST.pick;
-      var keys = CARD_ORDER.filter(function (k) { return pm[k]; }).concat((D.positions || []).map(function (p) { return p.key; }).filter(function (k) { return k !== '인도자' && CARD_ORDER.indexOf(k) < 0; }));
+      var keys = ['인도자'].concat(CARD_ORDER).filter(function (k) { return pm[k]; }).concat((D.positions || []).map(function (p) { return p.key; }).filter(function (k) { return k !== '인도자' && CARD_ORDER.indexOf(k) < 0; }));
       var cells = keys.map(function (k) {
         var ns = r.slots[k] || [], me = ns.indexOf(D.who) !== -1;
-        return '<div class="c' + (me ? ' me' : '') + (ns.length ? '' : ' tbd') + (k === '여성싱어' ? ' w2' : '') + (edit ? ' ed' : '') + '" data-mk="' + esc(r.key + '|' + k) + '"' + (edit ? ' role="button" tabindex="0" onclick="stCell(\'' + q(r.key) + '\',\'' + q(k) + '\')"' : '') + '>' +
+        return '<div class="c' + (me ? ' me' : '') + (ns.length ? '' : ' tbd') + (edit ? ' ed' : '') + '" data-mk="' + esc(r.key + '|' + k) + '"' + (edit ? ' role="button" tabindex="0" onclick="stCell(\'' + q(r.key) + '\',\'' + q(k) + '\')"' : '') + '>' +
           '<dt>' + ic(k) + esc(lab(k)) + '</dt><dd>' + (ns.length ? ns.map(function (n) { return '<span data-mn="' + esc(n) + '" class="' + (off[n] ? 'off' : '') + (n === ST.hl ? ' hl' : '') + '">' + esc(shortName(n, k)) + '</span>'; }).join(' · ') : '미정') + '</dd></div>';
       }).join('');
       out += '<article class="s13-row open' + (r.event ? ' ev' : '') + '" id="s13-' + esc(r.key) + '">' + head + '<dl class="s13-grid">' + cells + '</dl>' +
-        '<div class="s13-foot"><span>' + (r.off.length ? '안 되는 사람 · ' + r.off.map(function (x) { return esc(shortName(x.name)); }).join(' · ') : '안 되는 사람 없음') + '</span>' +
+        '<div class="s13-foot"><span>' + (td.length && td.length < cols().length ? '<em class="s14-bl">' + esc(td.map(lab).join(' · ')) + ' 자리가 비었어요</em>' : '') + (r.off.length ? '안 되는 사람 · ' + r.off.map(function (x) { return esc(shortName(x.name)); }).join(' · ') : '안 되는 사람 없음') + '</span>' +
         (D.canEdit ? '<button type="button" onclick="stPractice(\'' + q(r.key) + '\')">연습일</button>' : '') +
         '<button type="button" class="u" onclick="goWeek(\'' + q(r.key) + '\')">콘티 보기</button></div>' +
         (r.event && D.committee ? '<form method="post" action="/events/delete" class="s13-evdel" onsubmit="return confirm(\'' + q(r.event.name) + ' (' + esc(r.date) + ') 을(를) 스케줄에서 뺄까요?\\n\\n편성 · 콘티 기록은 지워지지 않고, 주일 외 찬양에서 다시 추가하면 돌아와요.\')">' +
           '<input type="hidden" name="id" value="' + esc(String(r.key).replace(/^ev-/, '')) + '"><input type="hidden" name="back" value="' + esc(location.pathname + location.search) + '">' +
           '<button type="submit">이 날 스케줄에서 빼기</button></form>' : '') + '</article>';
     });
-    return top + '<div class="s13-cards">' + out + (last ? '</section>' : '') + '</div>';
+    return top + '<div class="s13-cards">' + out + (last ? '</section>' : '') + (hidden.length ? '<button type="button" class="s14-tail" onclick="ST.all14=true;render()">' + koD(hidden[0].date) + '부터는 아직 편성 전이에요' + '<i>모두 보기</i></button>' : '') + '</div>';
   }
 
   /* 표 */
@@ -184,7 +188,7 @@
         : pr.length ? '<button type="button" class="' + cls + '" onclick="st13Pick(\'' + q(pr[0].key) + '\')">' + inner + '</button>' : '<span class="' + cls + '">' + inner + '</span>';
     }
     return '<section class="s13-calv"><div class="s13-calh"><button type="button" onclick="st13Cal(-1)" aria-label="이전 달">‹</button><span><b>' + (m + 1) + '</b><small>' + y + '</small></span><button type="button" onclick="st13Cal(1)" aria-label="다음 달">›</button></div>' +
-      '<div class="s13-dow">' + DOW.map(function (w, i) { return '<span' + (i === 0 || i === 5 ? ' class="k"' : '') + '>' + w + '</span>'; }).join('') + '</div>' +
+      '<div class="s13-dow">' + DOW.map(function (w, i) { return '<span' + (i === 0 || i === 5 ? ' class="k"' : '') + '>' + (i ? w : '주일') + '</span>'; }).join('') + '</div>' +
       '<div class="s13-days">' + cells + '</div>' +
       '<p class="s13-lg"><span><i class="a"></i> 내가 서는 날</span><span><i class="b"></i> 연습</span><span><i class="c"></i> 오늘</span></p>' +
       calSel(stRow(ST.calSel)) + '</section>';
@@ -193,7 +197,7 @@
   function bottom() {
     var team = encodeURIComponent(HUB.team || '');
     return '<div class="s13-bot"><a href="/schedule/history?team=' + team + '">변경 기록</a><button type="button" onclick="hubDoc(\'hubScheduleDoc\',[TOKEN,ST.range],\'stDocMsg\')">PDF로 받기</button>' +
-      (D.committee ? '<a href="/schedule/import?team=' + team + '">엑셀 올리기 · 관리</a>' : '<span></span>') + '</div><p class="msg docmsg" id="stDocMsg"></p>' +
+      (D.committee ? '<a href="/schedule/import?team=' + team + '">엑셀 올리기 · 관리</a>' : '') + '<a href="/schedule/generate?team=' + team + '">연습 일정 미리 만들기</a><a href="/events?team=' + team + '">주일 외 예배 추가 · 관리</a></div><p class="msg docmsg" id="stDocMsg"></p>' +
       '';
   }
 
@@ -243,6 +247,6 @@
   window.schedTab = schedTab = function () {
     if (!ST.rows) return orig();
     var body = ST.view === 'table' ? table() : ST.view === 'cal' ? cal() : cards();
-    return '<div class="s13 v-' + ST.view + '">' + topMine() + '<div class="s13-main">' + body + '<p class="msg" id="stMsg"></p>' + bottom() + '</div></div>';
+    return '<div class="s13 s14 v-' + ST.view + '">' + topMine() + '<div class="s13-main"><div class="s14-all"><h2>팀 전체</h2>' + tabs() + '</div>' + body + '<p class="msg" id="stMsg"></p>' + bottom() + '</div></div>';
   };
 })();

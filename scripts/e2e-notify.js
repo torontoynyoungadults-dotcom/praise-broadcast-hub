@@ -185,8 +185,8 @@ const sub = (n) => ({ endpoint: 'https://push.example/' + n, keys: { p256dh: 'p'
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
     const bell = page.locator('[data-ph-act="bell"]');
     ok(await bell.count() === 1, '[' + theme + '] 배너 오른쪽 위에 종 아이콘');
-    const box = await bell.boundingBox(), rf = await page.locator('[data-ph-act="refresh"]').boundingBox();
-    ok(box && rf && box.x > rf.x && Math.abs(box.y - rf.y) < 4 && box.x + box.width <= 420, '[' + theme + '] 종은 새로고침 오른쪽 끝', { box, rf });
+    const box = await bell.boundingBox(), rf = await page.locator('.ph-me > summary').boundingBox();
+    ok(box && rf && box.x < rf.x && Math.abs(box.y - rf.y) < 6 && box.x + box.width <= 420, '[' + theme + '] 종은 내 프로필 바로 왼쪽', { box, rf });
     await page.waitForFunction(() => document.querySelector('.ph-bell.has-new'), null, { timeout: 5000 }).catch(() => {});
     ok(await page.evaluate(() => document.querySelector('.ph-bell').classList.contains('has-new')), '[' + theme + '] 안 읽은 알림이 있으면 빨간 점');
     ok(await page.locator('.ph-nt-toast').count() === 0, '[' + theme + '] 악보 올렸다는 안내/알림 없음');
