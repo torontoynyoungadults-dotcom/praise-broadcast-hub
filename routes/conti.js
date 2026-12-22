@@ -618,7 +618,11 @@ function quickHtml({ team, scope, date, eventRow, w }) {
       <a class="c2-q" href="/conti/listen?${esc(base)}&auto=1">${IC2.head}<b>레코딩</b></a></div>
     ${yt ? `<div class="c2-yt">${yt}</div>` : ''}`;
 }
-function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media }) {
+/** 오프라인 저장 — 작은 단추. 상태(저장 · 받는 중 % · 저장됨) · 안내 칸은 public/js/offline.js 가 그림. pd = 연습 화면(그날 콘티 모두) */
+function offSaveHtml({ team, scope, date, pd }) {
+  return `<button type="button" class="off-save" data-off-save data-team="${esc(team)}" data-date="${esc(date)}" data-event="${esc(scope.event || '')}"${pd ? ` data-pd="${esc(pd)}"` : ''} aria-label="오프라인 저장 — 인터넷 없이도 열리게">${I2('<path d="M12 4.5v10M7.8 10.6l4.2 4.2 4.2-4.2M5.5 19h13"/>', 18)}<span>저장</span></button>`;
+}
+function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media, pd }) {
   const q = scope.event ? 'event=' + encodeURIComponent(scope.event) : 'date=' + encodeURIComponent(date);
   const liveHref = `/conti/practice?team=${encodeURIComponent(team)}&${q}`;
   const nSheets = new Set(w.sheets.filter((s) => s['파일링크']).map((s) => s['파일링크'])).size;
@@ -636,7 +640,8 @@ function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media }) {
   // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 콘티에서만 · 손님 링크 제외
   const mediaBtn = media && has && !scope.event ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 이 주일 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}"><button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
   if (stage) return `${quickHtml({ team, scope, date, eventRow, w, liveHref, pkgHref })}
-    <div class="c2-under"><!--v13-pline--><details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${offBtn}${ytOpenBtn}${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
+    <div class="c2-under"><!--v13-pline-->${offSaveHtml({ team, scope, date, pd })}<details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${ytOpenBtn}${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
+    <div class="off-panel" data-off-panel hidden></div>
     <div class="cn-offpanel" data-cn-offpanel hidden></div>
     <p class="ph-msg cn-toolmsg" data-cn-toolmsg role="status"></p>`;
   return `<div class="ph-livebtns${stage ? '' : ' one'}">${liveBtn}${stageBtn}</div>
@@ -1672,7 +1677,7 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
       tabInfo.push({ i: tIdx, name: practiceView.targetName(t), date: t.date, mine: (people.find((x) => x.name === me) || {}).pos || null, away: !!(people.find((x) => x.name === me && x.off)) });
       const lineupT = await lineupCard(team, scope, byPos, roster, wInfo, t.event ? t.name : '', ctx.isAdmin);
       cards.push(withBack(`<section class="pc-target" id="pc-t-${tIdx}" aria-label="${esc(practiceView.targetName(t))} 콘티"${tIdx === 0 ? '' : ' hidden'}>
-        <div class="ph-card cn-toolcard c2-top">${contiToolbox({ team, scope, date: t.date, eventRow, w, kakao, stage: true, media: await mediaInfo(ctx, team, scope) })}</div>
+        <div class="ph-card cn-toolcard c2-top">${contiToolbox({ team, scope, date: t.date, eventRow, w, kakao, stage: true, media: await mediaInfo(ctx, team, scope), pd: cur.date })}</div>
         ${changeCard(Object.assign({}, chg, { histHref: hHref }), team)}
         ${songsCard({ team, scope, w, songCtx, roster, byPos, histHref: hHref, chPick })}
         ${lineupT.replace(/<\/div>\s*$/, `${away.length ? `<p class="lu-guests pc-away">연습 불참 · ${esc(away.map((x) => x.name).join(', '))}</p>` : ''}</div>`)}
@@ -2528,18 +2533,29 @@ router.get('/conti/offline-plan', requireTeam, async (req, res) => {
     const team = req.ctx.current;
     const base = week.normalizeDate(req.query.date);
     const evId = String(req.query.event || '').trim();
+    const pd = prac.isDate(req.query.pd) ? String(req.query.pd) : '';           // 연습 화면에서 누르면 그날 연습하는 콘티 모두
     // 지금 보고 있는 예배 하나만 — 주일이면 그 주일, 특별예배 화면이면 그 예배 (앞뒤 주는 받지 않음)
     const ev = evId ? (await specialServices(team)).find((e) => e['ID'] === evId) : null;
     const dates = ev ? [] : [base];
-    const scopes = ev ? [{ event: ev['ID'], date: ev['날짜'] }] : [{ event: '', date: base }];
+    let scopes = ev ? [{ event: ev['ID'], date: ev['날짜'] }] : [{ event: '', date: base }];
+    const gs = await practiceView.groups(team, prac.addDays(pd || scopes[0].date, -21), prac.addDays(pd || scopes[0].date, 7)).catch(() => []);
+    const pg = pd ? gs.find((g) => g.date === pd) : null;
+    if (pg && pg.targets.length) scopes = pg.targets.map((t) => ({ event: t.event || '', date: t.date }));
+    if (guestAccess.isGuest(req.ctx.member)) { const can = []; for (const sc of scopes) if (await guestAccess.canSee(req.ctx.member, team, sc)) can.push(sc); scopes = can; }
+    const pracOf = (sc) => { const g = pg || gs.find((x) => x.targets.some((t) => (sc.event ? t.event === sc.event : !t.event && t.date === sc.date))); return g ? `/practice-conti?team=${encodeURIComponent(team)}&pd=${encodeURIComponent(g.date)}` : ''; };
+    const evs = scopes.some((sc) => sc.event) ? await specialServices(team) : [];
     const qs = (sc) => `team=${encodeURIComponent(team)}&` + (sc.event ? `event=${encodeURIComponent(sc.event)}` : `date=${encodeURIComponent(sc.date)}`);
-    const pages = ['/'].concat(...scopes.map((sc) => [`/conti?${qs(sc)}`, `/conti/practice?${qs(sc)}`]));
-    const sheetRows = (await sheetsDb.readAll('악보저장소')).filter((r) => r['팀ID'] === team && r['파일링크'] && scopes.some((sc) => inScope(r, sc)));
-    const sheets = Array.from(new Set(sheetRows.map((r) => liveStore.sheetIdOf(team, r['파일링크']))));
+    const allSheets = (await sheetsDb.readAll('악보저장소')).filter((r) => r['팀ID'] === team && r['파일링크']);
+    // 예배마다 — 무엇이 저장되는지 (public/js/offline.js 가 기억해 두고, 인터넷이 없을 때 목록으로 보여 줌)
+    const items = scopes.map((sc) => ({ team, date: sc.date, event: sc.event, conti: `/conti?${qs(sc)}`, live: `/conti/practice?${qs(sc)}`, prac: pracOf(sc),
+      label: `${Number(sc.date.slice(5, 7))}월 ${Number(sc.date.slice(8, 10))}일 ${sc.event ? (evs.find((e) => e['ID'] === sc.event) || {})['이름'] || '주일 외 예배' : '주일'}`,
+      sheets: Array.from(new Set(allSheets.filter((r) => inScope(r, sc)).map((r) => liveStore.sheetIdOf(team, r['파일링크'])))) }));
+    const pages = Array.from(new Set(['/', `/schedule?team=${encodeURIComponent(team)}`].concat(...items.map((x) => [x.conti, x.live, x.prac]).map((a) => a.filter(Boolean)))));
+    const sheets = Array.from(new Set([].concat(...items.map((x) => x.sheets))));
     const fs = require('fs'), path = require('path');
     const cues = (() => { try { return fs.readdirSync(path.join(__dirname, '..', 'public', 'worship', 'cues', 'en')).map((f) => '/worship/cues/en/' + f); } catch (e) { return []; } })();
     const extra = ['/site.webmanifest', '/vendor/pdfjs/pdf.min.js', '/vendor/pdfjs/pdf.worker.min.js', '/worship/pitch-worklet.js', '/socket.io/socket.io.js'].concat(cues);
-    res.json({ ok: true, team, pages, sheets, extra, weeks: dates });
+    res.json({ ok: true, team, pages, sheets, extra, items, weeks: dates });
   } catch (e) { console.error('[오프라인 계획]', e && e.message); res.json({ ok: false, msg: '준비하지 못했습니다.' }); }
 });
 
@@ -3170,7 +3186,7 @@ module.exports.setLiveNotify = setLiveNotify;
 module.exports.scheduleOf = scheduleOf;
 // 방송팀 보기 전용 화면(routes/guest.js)이 같은 조회 · 카드 모양을 쓰도록
 module.exports.shared = {
-  quickHtml, loadWeek, songCard, packageSheetsCard, commentItem, practiceInfo, practiceCard, specialServices, specialServiceById, scopeFields, formChips,
+  quickHtml, offSaveHtml, loadWeek, songCard, packageSheetsCard, commentItem, practiceInfo, practiceCard, specialServices, specialServiceById, scopeFields, formChips,
   // 악보 올리기(파일 · 링크 · 웹에서 찾은 이미지 → PDF) — 관리자의 "폐회송 악보 올리기"(routes/admin.js)도 똑같이 씀
   webSheetFile, titleFromFile, titleFromLink,
   // 인쇄용 PDF 패키지 만들기 — 방송팀 보기 전용 화면(routes/guest.js)도 읽기 전용으로 똑같이 씀

@@ -12,7 +12,7 @@
  * window.YNOff.dl — "오프라인용 다운로드" (콘티 화면 public/js/conti-tools.js 가 단추 · 진행률을 그림)
  */
 (function () {
-  var DB = 'ph-offline', SHEETS = 'ph-sheets-v1', SHELL = 'ph-shell-v1', PAGES = 'ph-pages-v1', SHEET_MAX = 120, KEEP_MS = 90 * 86400000;
+  var DB = 'ph-offline', SHEETS = 'ph-sheets-v1', SHELL = 'ph-shell-v1', PAGES = 'ph-pages-v1', META = 'ph-meta-v1', META_KEY = '/__off/saved.json', SHEET_MAX = 120, KEEP_MS = 90 * 86400000;
   var dbp = null, listeners = [], pending = 0, flushing = null;
 
   function open() {
@@ -152,14 +152,51 @@
   function pageKey(href) {
     try {
       var u = new URL(href, location.href), PB = window.PH_BASE || '', r = PB && u.pathname.indexOf(PB) === 0 ? (u.pathname.slice(PB.length) || '/') : u.pathname;
-      if (!/^\/conti(\/(practice|stage))?$/.test(r)) return u.href;
-      var t = u.searchParams.get('team'), ev = u.searchParams.get('event'), d = u.searchParams.get('date'), q = [];
+      if (r === '/') return u.origin + u.pathname;
+      if (!/^\/(conti(\/(practice|stage))?|practice-conti)$/.test(r)) return u.href;
+      var t = u.searchParams.get('team'), ev = u.searchParams.get('event'), d = u.searchParams.get('date'), pd = u.searchParams.get('pd'), q = [];
       if (t) q.push('team=' + encodeURIComponent(t));
+      if (r === '/practice-conti') { if (pd) q.push('pd=' + encodeURIComponent(pd)); return u.origin + u.pathname + (q.length ? '?' + q.join('&') : ''); }
       if (ev) q.push('event=' + encodeURIComponent(ev)); else if (d) q.push('date=' + encodeURIComponent(d));
       return u.origin + u.pathname + (q.length ? '?' + q.join('&') : '');
     } catch (e) { return href; }
   }
   function abs(u) { try { return new URL(u, location.href); } catch (e) { return null; } }
+
+  /* ---------- 저장해 둔 예배 목록 — 서비스워커(sw.js)도 같은 것을 읽어, 이 화면 · 악보는 보관함이 차도 지우지 않고 인터넷이 없을 때 목록으로 보여 줌 ---------- */
+  var SAVED = [], savedReady = null;
+  function savedRead() {
+    if (!window.caches) return Promise.resolve([]);
+    return caches.open(META).then(function (c) { return c.match(META_KEY); }).then(function (r) { return r ? r.json() : null; }).then(function (d) { return (d && d.items) || []; }).catch(function () { return []; });
+  }
+  function savedWrite(items) {
+    SAVED = items;
+    return caches.open(META).then(function (c) { return c.put(META_KEY, new Response(JSON.stringify({ items: items }), { headers: { 'Content-Type': 'application/json' } })); });
+  }
+  function sameScope(x, o) { return x && x.team === (o.team || '') && (o.event ? x.event === o.event : !x.event && x.date === (o.date || '')); }
+  function savedOf(o) { return SAVED.filter(function (x) { return o.pd ? x.pdAll && x.pd === o.pd && x.team === (o.team || '') : sameScope(x, o); })[0] || null; }
+  function dayOf(n) { var d = new Date(Date.now() + n * 86400000), z = function (k) { return ('0' + k).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+  /** 다 받은 뒤 목록에 넣음 — 4주 지난 예배는 목록에서 빠짐 */
+  function savedAdd(plan, at, pd) {
+    return savedRead().then(function (old) {
+      var add = (plan.items || []).map(function (x) {
+        return { team: x.team, date: x.date, event: x.event || '', label: x.label, conti: x.conti, live: x.live, prac: x.prac || '', pd: ((x.prac || '').match(/pd=([0-9-]+)/) || [])[1] || '', pdAll: pd ? 1 : 0, at: at,
+          pages: [x.conti, x.live, x.prac].filter(Boolean).map(function (u) { return pageKey(abs(u).href); }), sheets: (x.sheets || []).map(function (id) { return '/sheet/' + encodeURIComponent(id); }) };
+      });
+      var keep = old.filter(function (o) { return o.date >= dayOf(-28) && !add.some(function (a) { return a.team === o.team && a.date === o.date && a.event === o.event; }); });
+      return savedWrite(keep.concat(add));
+    });
+  }
+  /** 이 예배(연습 화면에서는 그날 콘티 모두)만 지움 */
+  function savedDrop(o) {
+    return savedRead().then(function (all) {
+      var gone = all.filter(function (x) { return o.pd ? x.pd === o.pd && x.team === (o.team || '') : sameScope(x, o); }), left = all.filter(function (x) { return gone.indexOf(x) < 0; }), hold = {};
+      left.forEach(function (x) { x.pages.concat(x.sheets).forEach(function (k) { hold[k] = 1; }); });
+      return savedWrite(left).then(function () { return Promise.all([caches.open(PAGES), caches.open(SHEETS)]); }).then(function (cs) {
+        return Promise.all(gone.reduce(function (a, x) { return a.concat(x.pages.filter(function (k) { return !hold[k]; }).map(function (k) { return cs[0].delete(k); }), x.sheets.filter(function (k) { return !hold[k]; }).map(function (k) { return cs[1].delete(k); })); }, []));
+      }).then(function () { if (!left.length) dlSaveRecord(null); if (DL.state !== 'running') DL = blank(); dlNotify(); });
+    });
+  }
 
   /** 한 파일을 받으면서 진행 상황을 알립니다 (용량을 알면 %, 모르면 받은 만큼) */
   function dlFetch(url, onChunk) {
@@ -189,7 +226,7 @@
     while ((m = re.exec(html))) {
       var u = m[1] || m[2]; if (!u) continue;
       if (m[2] && !/rel=["'](stylesheet|manifest|icon|apple-touch-icon)/i.test(m[0])) continue;
-      var a = abs(u); if (a && a.origin === location.origin) out.push(a.pathname);
+      var a = abs(u); if (a && a.origin === location.origin) out.push(a.pathname + a.search);          // 버전(?v=)까지 — 서비스워커가 같은 버전을 바로 돌려줌
     }
     return out;
   }
@@ -225,12 +262,12 @@
     if (!window.caches) { DL = Object.assign(blank(), { state: 'error', msg: '이 브라우저는 오프라인 저장을 지원하지 않습니다. (보안 연결 https 가 필요합니다)' }); dlNotify(); return Promise.resolve(false); }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { DL = Object.assign(blank(), { state: 'error', msg: '인터넷에 연결된 뒤에 눌러 주세요.' }); dlNotify(); return Promise.resolve(false); }
     dlCancelFlag = false;
-    DL = Object.assign(blank(), { state: 'running', pct: 2, msg: '콘티를 확인하는 중…', quiet: !!quiet });
+    DL = Object.assign(blank(), { state: 'running', scope: opts, pct: 2, msg: '콘티를 확인하는 중…', quiet: !!quiet });
     dlNotify();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}                 // 기기가 마음대로 지우지 않게 요청
     var caches3, plan, seen = {}, unitDone = 0, frac = 0, pageRows = [];
     var bump = function () { DL.done = unitDone; DL.pct = DL.total ? Math.min(99, Math.round(3 + 96 * (unitDone + frac) / DL.total)) : 3; dlNotify(); };
-    var qs = 'team=' + encodeURIComponent(opts.team || '') + (opts.event ? '&event=' + encodeURIComponent(opts.event) : '&date=' + encodeURIComponent(opts.date || ''));
+    var qs = 'team=' + encodeURIComponent(opts.team || '') + (opts.pd ? '&pd=' + encodeURIComponent(opts.pd) : '') + (opts.event ? '&event=' + encodeURIComponent(opts.event) : '&date=' + encodeURIComponent(opts.date || ''));
 
     /** jobs 를 POOL 개씩 동시에 처리 */
     function pool(jobs, worker) {
@@ -271,19 +308,22 @@
         var key = pageKey(abs(u).href);
         return oneJob(caches3[0], key, u, true, false, false).then(function (got) { if (!got) return; return textOf(got.blob).then(function (t) { if (/<html/i.test(t)) found = found.concat(assetsOf(t)); var lv = liveBootOf(t); if (lv) boots.push(lv); }); });
       }).then(function () {
-        found.forEach(function (p) { if (!seen[p] && /\.(js|css|png|jpe?g|svg|webp|ico|webmanifest|woff2?)$/i.test(p)) { seen[p] = 1; extra.push(p); } });
+        found.forEach(function (p) { if (!seen[p] && /\.(js|css|png|jpe?g|svg|webp|ico|webmanifest|woff2?)(\?|$)/i.test(p)) { seen[p] = 1; extra.push(p); } });
         DL.total = plan.pages.length + extra.length + sheetIds.length; bump();
         // 1.5) 라이브 악보 화면이 열릴 때 서버에 묻는 것(곡 목록 · 설정 · 저장된 필기)도 미리 받아 둠 — 한 번도 열어 보지 않은 예배도 인터넷 없이 필기가 보이도록 (못 받아도 무시)
         DL.msg = '곡 · 필기 정보 받는 중…'; dlNotify();
         return prefetchLive(boots).then(function () { DL.msg = '받는 중…'; dlNotify();
         // 2) 화면 파일 · PDF 도구 · 음원 큐 (이미 있으면 건너뜀)
-        return pool(extra, function (u) { return oneJob(caches3[1], location.origin + u.replace(/\?.*$/, ''), u, true, false, true); }); });
+        return pool(extra, function (u) { return oneJob(caches3[1], location.origin + (/[?&]v=/.test(u) ? u : u.replace(/\?.*$/, '')), u, true, false, true); }); });
       }).then(function () {
         // 3) 악보 (이미 있으면 건너뜀)
         return pool(sheetIds, function (id) { var u = '/sheet/' + encodeURIComponent(id); return oneJob(caches3[2], u, u, true, true, true); });
       });
     }).then(function () {
-      return caches.open(SHEETS).then(function (c) { return c.keys().then(function (keys) { var over = keys.length - SHEET_MAX; return over > 0 ? Promise.all(keys.slice(0, over).map(function (k) { return c.delete(k); })) : null; }); });
+      return DL.pages && plan.items ? savedAdd(plan, Date.now(), opts.pd) : null;
+    }).then(function () {
+      var hold = {}; SAVED.forEach(function (x) { x.sheets.forEach(function (k) { hold[k] = 1; }); });                     // 저장해 둔 예배의 악보는 남기고, 그 밖의 오래된 것부터 정리
+      return caches.open(SHEETS).then(function (c) { return c.keys().then(function (keys) { keys = keys.filter(function (k) { return !hold[new URL(k.url).pathname]; }); var over = keys.length - SHEET_MAX; return over > 0 ? Promise.all(keys.slice(0, over).map(function (k) { return c.delete(k); })) : null; }); });
     }).then(function () {
       var okAll = DL.failed === 0;
       dlSaveRecord({ at: Date.now(), sheets: (plan.sheets || []).length, pages: plan.pages.length, bytes: DL.bytes, failed: DL.failed, team: opts.team || '', date: opts.date || '', event: opts.event || '' });
@@ -300,17 +340,18 @@
   /** 받아 둔 악보 · 화면 파일 · 페이지를 지우고 끕니다 */
   function dlClear() {
     dlCancelFlag = true;
-    return (window.caches ? Promise.all([caches.delete(SHEETS), caches.delete(SHELL), caches.delete(PAGES)]) : Promise.resolve()).then(function () {
-      dlSaveRecord(null); DL = blank(); dlRun = null; dlNotify(); return true;
+    return (window.caches ? Promise.all([caches.delete(SHEETS), caches.delete(SHELL), caches.delete(PAGES), caches.delete(META)]) : Promise.resolve()).then(function () {
+      SAVED = []; dlSaveRecord(null); DL = blank(); dlRun = null; dlNotify(); return true;
     }, function () { return false; });
   }
-  /** 한 번 받아 둔 기기에서 콘티 · 라이브 악보를 열 때 — 6시간에 한 번, 빠진 것만 조용히 채웁니다 */
+  /** 저장해 둔 예배를 (인터넷이 될 때) 다시 열면 — 2시간에 한 번, 바뀐 화면 · 새 악보만 조용히 채웁니다. 저장하지 않은 예배는 받지 않음 */
   function dlRefill(opts) {
-    var r = dlRecord();
-    if (!r || dlRun || (Date.now() - (r.at || 0)) < 6 * 3600 * 1000) return Promise.resolve(false);
-    if (typeof navigator === 'undefined' || navigator.onLine === false) return Promise.resolve(false);
+    if (dlRun || typeof navigator === 'undefined' || navigator.onLine === false) return Promise.resolve(false);
     try { if (navigator.connection && navigator.connection.saveData) return Promise.resolve(false); } catch (e) {}
-    return dlStart(opts, true);
+    return (savedReady || Promise.resolve()).then(function () {
+      var x = savedOf(opts || {});
+      return x && Date.now() - (x.at || 0) > 2 * 3600 * 1000 ? dlStart({ team: x.team, date: x.date, event: x.event }, true) : false;
+    });
   }
 
   /* ---------- 오래된 기억 청소 ---------- */
@@ -344,23 +385,89 @@
   register();
   window.addEventListener('load', function () { setTimeout(function () { recount().then(function (n) { if (n) flush(); }); prune(); cacheThisPage(); }, 1200); });
 
-  /* 홈 "오늘" 카드의 오프라인 저장 단추 — 이 날을 이미 받아 두었으면 "저장됨", 누르면 그 날만 받음 (진행률 표시) */
-  function hmOffPaint() {
-    var b = document.querySelector('[data-hm-off]'); if (!b) return;
-    var t = b.querySelector('[data-hm-offt]'), st = dlStatus(), r = st.rec;
-    var same = r && r.team === b.getAttribute('data-team') && (b.getAttribute('data-event') ? r.event === b.getAttribute('data-event') : r.date === b.getAttribute('data-date'));
-    b.classList.toggle('ok', !!same && st.state !== 'running');
-    if (t) t.textContent = st.state === 'running' ? '받는 중 ' + st.pct + '%' : same ? '오프라인 저장됨 ✓' : st.state === 'error' ? (st.msg || '다시 눌러 주세요') : '오프라인 저장';
+  /* ================================================================ 작은 「저장」 단추 (콘티 · 연습 · 홈) — [data-off-save]
+     저장 → 받는 중 42% → 저장됨 ✓ . 저장된 뒤 누르면 그 아래에 언제 저장했는지 · 다시 받기 · 지우기 */
+  function $$(q) { return [].slice.call(document.querySelectorAll(q)); }
+  function optOf(b) { return { team: b.getAttribute('data-team') || '', date: b.getAttribute('data-date') || '', event: b.getAttribute('data-event') || '', pd: b.getAttribute('data-pd') || '' }; }
+  function panelOf(b) { var n = b; while (n && n.parentElement) { var p = n.parentElement.querySelector('[data-off-panel]'); if (p) return p; n = n.parentElement; } return null; }
+  function sameOpts(a, b) { return !!a && !!b && (a.team || '') === b.team && (b.pd || a.pd ? (a.pd || '') === b.pd : (a.event || '') === b.event && (a.date || '') === b.date); }
+  function clock(at) { var d = new Date(at); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /** 아이폰 사파리에서 저장한 것은 홈 화면 앱에서 안 보임 (저장 공간이 따로) — 앱에서 저장하라고 알려 줌 */
+  var IOS_TAB = /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document && !(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+  function panelDraw(b, p) {
+    var x = savedOf(optOf(b)), mine = sameOpts(DL.scope, optOf(b)), t = '';
+    if (mine && DL.state === 'error') t = '<p class="bad">' + esc(DL.msg) + '</p>';
+    else if (x) t = '<p><b>' + clock(x.at) + '에 저장했어요.</b> 인터넷이 없어도, 앱을 껐다 켜도 콘티와 라이브 악보가 열려요.' + (mine && DL.failed ? ' 못 받은 것이 ' + DL.failed + '개 있으니 다시 받아 주세요.' : '') + '</p>' +
+      (IOS_TAB ? '<p>지금은 사파리에 저장됐어요. 홈 화면의 앱을 쓰신다면 <b>앱에서 한 번 더</b> 저장해 주세요.</p>' : '') +
+      '<div><button type="button" data-off-again>다시 받기</button><button type="button" data-off-del>지우기</button></div>';
+    p.innerHTML = t; if (!t) p.hidden = true;
+  }
+  function savePaint() {
+    $$('[data-off-save]').forEach(function (b) {
+      var o = optOf(b), run = DL.state === 'running' && !DL.quiet && sameOpts(DL.scope, o), x = savedOf(o), t = b.querySelector('span');
+      if (!(window.caches && window.isSecureContext !== false && 'serviceWorker' in navigator)) { b.hidden = true; return; }
+      b.classList.toggle('ok', !!x && !run); b.classList.toggle('run', run);
+      var ic = b.querySelector('svg path'); if (ic) ic.setAttribute('d', x && !run ? 'M5 12.6l4.6 4.6L19.4 7.4' : 'M12 4.5v10M7.8 10.6l4.2 4.2 4.2-4.2M5.5 19h13');
+      if (t) t.textContent = run ? DL.pct + '%' : x ? '저장됨' : '저장';
+      var p = panelOf(b); if (p && !p.hidden) panelDraw(b, p);
+    });
+  }
+  function saveStart(b) {
+    dlStart(optOf(b)).then(function () {
+      var again = $$('[data-off-save]').filter(function (k) { return sameOpts(optOf(k), optOf(b)); })[0], p = again && panelOf(again);
+      if (p && DL.state !== 'cancelled') { p.hidden = false; savePaint(); }
+    });
   }
   document.addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-hm-off]') : null; if (!b) return;
-    e.preventDefault();
-    if (DL.state === 'running') return;
-    dlStart({ team: b.getAttribute('data-team'), date: b.getAttribute('data-date'), event: b.getAttribute('data-event') });
+    var t = e.target.closest ? e.target : null, b; if (!t) return;
+    if ((b = t.closest('[data-off-save]'))) {
+      e.preventDefault(); if (DL.state === 'running') return;
+      var p = panelOf(b);
+      if (savedOf(optOf(b))) { if (p) { p.hidden = !p.hidden; savePaint(); } } else { if (p) p.hidden = true; saveStart(b); }
+      return;
+    }
+    if ((b = t.closest('[data-off-again],[data-off-del]'))) {
+      var pn = b.closest('[data-off-panel]'), sb = $$('[data-off-save]').filter(function (k) { return panelOf(k) === pn; })[0]; if (!sb || DL.state === 'running') return;
+      pn.hidden = true;
+      if (b.hasAttribute('data-off-again')) saveStart(sb); else savedDrop(optOf(sb));
+    }
   });
-  dlListeners.push(hmOffPaint);
-  document.addEventListener('ph:content-updated', hmOffPaint);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hmOffPaint); else hmOffPaint();
+
+  /* ---------- 인터넷이 없을 때 — 화면 맨 위 한 줄 (떠 있지 않음) + 저장해 둔 예배로 바로 ---------- */
+  function putStrip(box, el) {                                                          // 짙은 머리말 바로 아래 (없으면 맨 위)
+    var h = box.querySelector('.v13-bigdate, .h14-hi, .s14-top'); if (h) h.parentNode.insertBefore(el, h.nextSibling); else box.insertBefore(el, box.firstChild);
+  }
+  function strip() {
+    var box = document.getElementById('ph-tabbody') , el = document.querySelector('.off-strip'), off = navigator.onLine === false;
+    if (!box || !off) { if (el) el.remove(); return; }
+    if (el) return;
+    var t = dayOf(0), list = SAVED.filter(function (x) { return x.date >= t; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(0, 4);
+    el = document.createElement('div'); el.className = 'off-strip'; el.setAttribute('role', 'status');
+    el.innerHTML = '<p>인터넷이 없어서 저장해 둔 화면을 보여 드려요.</p>' + (list.length ? '<p>' + list.map(function (x) { return '<a href="' + esc(x.conti) + '">' + esc(x.label) + '</a>'; }).join('') + '</p>' : '');
+    putStrip(box, el);
+  }
+  /** 느려서 보관본을 먼저 보여 준 뒤 새 화면이 도착 — 누르면 새로 엶 */
+  try {
+    navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', function (e) {
+      if (!e.data || e.data.type !== 'ph-fresh' || e.data.url !== location.href || document.querySelector('.off-strip')) return;
+      var box = document.getElementById('ph-tabbody'); if (!box) return;
+      var el = document.createElement('div'); el.className = 'off-strip'; el.setAttribute('role', 'status');
+      el.innerHTML = '<p>인터넷이 느려서 저장해 둔 화면을 먼저 보여 드렸어요. <button type="button" onclick="location.reload()">새 화면 보기</button></p>';
+      putStrip(box, el);
+    });
+  } catch (e) {}
+
+  function mountSave() {
+    savePaint(); strip();
+    var b = document.querySelector('[data-off-save]'); if (b) setTimeout(function () { if (document.contains(b)) dlRefill(optOf(b)); }, 2500);
+  }
+  dlListeners.push(savePaint);
+  savedReady = savedRead().then(function (x) {
+    SAVED = x; var r = dlRecord();                                                                             // 예전 방식으로 받아 둔 예배 — 목록에 없으면 한 번 조용히 다시 받아 넣음
+    if (!x.length && r && (r.event || r.date >= dayOf(0)) && r.team && navigator.onLine !== false) setTimeout(function () { if (!SAVED.length) dlStart({ team: r.team, date: r.date, event: r.event }, true); }, 6000);
+  });
+  savedReady.then(function () { document.addEventListener('ph:content-updated', mountSave); window.addEventListener('online', strip); window.addEventListener('offline', strip); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountSave); else mountSave(); });
 
   window.YNOff = {
     get: get, put: put, del: del, list: list,

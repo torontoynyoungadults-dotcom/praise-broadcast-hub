@@ -171,7 +171,7 @@ router.get('/', async (req, res) => {
       <dl class="h14-info">${line('연습', nx.prac ? `${nx.prac === today ? '오늘' : `${Number(nx.prac.slice(8, 10))}일 ${'일월화수목금토'[dh.dowOf(nx.prac)]}`} ${hm(nx.pracTime)}${nx.pracDone ? ' (마침)' : ''}` : '아직 안 정했어요', nx.prac === today)}${line('당일', [nx.rehearsal && `리허설 ${nx.rehearsal}`, nx.worship && `예배 ${nx.worship}`].filter(Boolean).join(', '), nx.date === today)}${line('내 자리', gear)}</dl>
       ${w ? conti.quickHtml({ team, scope, date: nx.date, w }) : ''}
       <div class="h14-songs">${songs || '<p class="ph-sub">콘티를 준비하고 있어요.</p>'}</div>
-      <a class="h14-all" href="${tq(nx.date)}">콘티 전체 보기</a>
+      <div class="h14-foot"><a class="h14-all" href="${tq(nx.date)}">콘티 전체 보기</a>${conti.offSaveHtml({ team, scope, date: nx.date })}</div><div class="off-panel" data-off-panel hidden></div>
     </section>`;
     } else card = `<section class="h14-card"><div class="h14-top"><div><h2>다음 차례</h2><p>앞으로 8주 안에 서는 주일이 없어요</p></div></div><a class="h14-all" href="/conti${qs}">이번 주일 콘티 보기</a></section>`;
     // 오늘 연습인데 다음 주일 말고 다른 콘티까지 함께할 때 — 연습 화면으로 바로

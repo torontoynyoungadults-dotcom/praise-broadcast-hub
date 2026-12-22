@@ -299,3 +299,21 @@ html body .yn .s14 .s13-bot.s13-bot > button { border: 0 !important; background:
 html body .c2.mini .c2-row { grid-template-columns: 24px minmax(0, 1fr) 72px 84px; column-gap: 8px; }
 html body .c2.mini .c2-k { min-width: 0; }
 html body .c2.mini .c2-acts { margin-right: -6px; }
+
+/* ---------- 오프라인 저장 (public/js/offline.js) ---------- */
+html body .yn .off-save, html body .off-save { all: unset; box-sizing: border-box; cursor: pointer; min-height: 40px; padding: 0 2px; display: inline-flex !important; align-items: center; gap: 4px; font-size: 14px !important; color: #6E5A2E !important; white-space: nowrap; background: none !important; border: 0 !important; }
+html body .off-save[hidden] { display: none !important; }
+.off-save svg { flex: none; }
+.off-save span { text-decoration: underline; text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
+html body .off-save.ok, html body .off-save.run { color: #17201C !important; } .off-save.ok span, .off-save.run span { text-decoration: none; }
+html body .off-save:focus-visible { outline: 2px solid #C6A664; outline-offset: 2px; }
+.off-panel { background: #FBF7EC; border: 1px solid #E8E0CB; padding: 12px 14px; margin: 4px 0 8px; font-size: 14px; line-height: 1.6; color: #4C5650; word-break: keep-all; }
+.off-panel[hidden] { display: none; }
+.off-panel p { margin: 0 0 6px; } .off-panel b { color: #17201C; } .off-panel .bad { color: #8A4A12; margin: 0; }
+.off-panel > div { display: flex; gap: 8px; margin-top: 8px; }
+html body .off-panel button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 44px; padding: 0 16px; display: inline-grid; place-items: center; background: #fff !important; border: 1px solid #CFCDC6 !important; color: #17201C !important; font-size: 14px !important; }
+.off-strip { background: #FBF7EC; border: 1px solid #C6A664; padding: 12px 16px; margin: 12px 0; font-size: 14px; line-height: 1.6; color: #17201C; word-break: keep-all; }
+.off-strip p { margin: 0; } .off-strip p + p { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.off-strip a, html body .off-strip button { all: unset; cursor: pointer; min-height: 40px; display: inline-flex; align-items: center; font-weight: 700; color: #6E5A2E !important; text-decoration: underline; text-underline-offset: 3px; background: none !important; border: 0 !important; }
+.h14-foot { display: flex; align-items: center; justify-content: space-between; }
+@media (max-width: 480px) { html body .c2.mini .c2-row { grid-template-columns: 20px minmax(0, 1fr) 60px 76px; column-gap: 6px; } html body .c2.mini .c2-acts { min-width: 0; gap: 0; } }

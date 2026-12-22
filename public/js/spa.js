@@ -33,9 +33,12 @@
   function loadPartial(urlStr, push, keepY) {
     var sep = urlStr.indexOf('?') === -1 ? '?' : '&';
     var tabbody = document.getElementById('ph-tabbody');
+    if (navigator.onLine === false) { location.href = urlStr; return; }              // 인터넷 없음 — 화면째 열면 서비스워커가 저장해 둔 것을 보여 줌
     if (tabbody) tabbody.classList.add('ph-loading');
-    fetch(urlStr + sep + 'partial=1', { headers: { 'X-PH-Partial': '1' }, credentials: 'same-origin' })
+    var ctl = window.AbortController ? new AbortController() : null, slow = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : 0;   // 너무 느리면 저장해 둔 화면이라도 (아래 catch)
+    fetch(urlStr + sep + 'partial=1', { headers: { 'X-PH-Partial': '1' }, credentials: 'same-origin', signal: ctl ? ctl.signal : undefined })
       .then(function (r) {
+        clearTimeout(slow);
         var ct = r.headers.get('content-type') || '';
         if (!r.ok || ct.indexOf('application/json') === -1) throw new Error('not-partial');
         return r.json();
