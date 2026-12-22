@@ -220,43 +220,107 @@
 
   /* ================================================================ 이전 콘티에서 가져오기 */
   var norm = function (t) { return String(t || '').toLowerCase().replace(/[\s\-_.·,!?'"()\[\]]/g, ''); };
-  function importState(box) {
-    if (box.__cn) return box.__cn;
-    var raw = {}; try { raw = JSON.parse(($('script[data-cn-idata]', box) || {}).textContent || '{}'); } catch (e) {}
-    var data = Array.isArray(raw) ? raw : (raw.songs || []);
-    return (box.__cn = { data: data, lineups: (raw && raw.lineups) || {}, picked: {} });
+  function importState(box) { return box.__cn || (box.__cn = { data: null, view: 'song', sort: 'recent', picked: [], more: 0 }); }
+  /** 「이전 콘티에서 가져오기」 를 처음 열 때 한 번만 받음 */
+  function importLoad(box) {
+    var st = importState(box); if (st.data || st.busy) return; st.busy = true;
+    fetch(box.getAttribute('data-src'), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      st.busy = false; if (!j || !j.ok) throw new Error('load');
+      j.now = {}; j.today.forEach(function (m) { (j.now[m[1]] = j.now[m[1]] || []).push(m[0]); }); j.nowN = Object.keys(j.now).length;
+      /* 날마다 — 오늘 서는 사람 중 그날도 섰던 사람 수(c), 그중 같은 자리였던 사람 수(p) */
+      Object.keys(j.days).forEach(function (k) {
+        var d = j.days[k], by = {}; d.m.forEach(function (m) { (by[m[1]] = by[m[1]] || []).push(m[0]); });
+        d.c = 0; d.p = 0; Object.keys(j.now).forEach(function (n) { if (!by[n]) return; d.c++; if (by[n].some(function (x) { return j.now[n].indexOf(x) >= 0; })) d.p++; });
+      });
+      st.data = j;
+      var td = $('[data-ci-today]', box);
+      td.innerHTML = j.nowN ? '<b>이번에 서는 멤버 ' + j.nowN + '명</b> ' + j.today.map(function (m) { return esc(m[0] + ' ' + m[2]); }).join(' · ') : '<b>이번 편성이 아직 없어요.</b> 편성을 넣으면 그때 멤버와 얼마나 겹치는지 보여 드려요.';
+      importRender(box);
+    }).catch(function () { st.busy = false; $('[data-ci-list]', box).innerHTML = '<p class="ph-sub">이전 콘티를 불러오지 못했어요. <button type="button" class="cn-mini" data-ci-retry>다시 불러오기</button></p>'; });
   }
-  function importCount(box) {
-    var ids = {}; $$('.cn-ihist input[name="곡"]:checked', box).forEach(function (i) { ids[i.value] = 1; });
-    $$('.cn-ifound input[name="곡"]:checked', box).forEach(function (i) { ids[i.value] = 1; });
-    var n = Object.keys(ids).length, btn = $('button[type="submit"]', box);
-    if (btn) { if (!btn.getAttribute('data-label')) btn.setAttribute('data-label', btn.textContent); btn.textContent = n ? n + '곡 가져오기' : btn.getAttribute('data-label'); btn.disabled = !n; }
+  var CI_KEYS = { C: 0, 'C#': 1, DB: 1, D: 2, 'D#': 3, EB: 3, E: 4, F: 5, 'F#': 6, GB: 6, G: 7, 'G#': 8, AB: 8, A: 9, 'A#': 10, BB: 10, B: 11 };
+  function ciKey(k) { var m = /^\s*([A-Ga-g])\s*([#♯b♭]?)\s*(m(?!aj))?/.exec(k || ''); return m ? m[1].toUpperCase() + m[2].replace('♯', '#').replace('♭', 'b') + (m[3] || '') : ''; }
+  function ciKeyOrd(k) { if (!k) return 999; var mi = /m$/.test(k); return (CI_KEYS[k.replace(/m$/, '').toUpperCase()] || 0) * 2 + (mi ? 1 : 0); }
+  function ciDate(d) { return d.slice(0, 4) + '.' + d.slice(5, 7) + '.' + d.slice(8, 10); }
+  function ciSame(j, d) { return j.nowN ? '<span class="ci-same' + (d.c ? '' : ' no') + '" title="이번에 서는 ' + j.nowN + '명 중 그날도 섰던 사람">' + d.c + '/' + j.nowN + '명 겹침</span>' : ''; }
+  function ciPickedId(st, id) { return st.picked.some(function (s) { return s.id === id; }); }
+  /** 부른 날 한 번 — 고르는 칸 + 그날 Key · BPM · 송폼 · 붙어 있는 것 + 섰던 멤버(오늘도 서는 사람은 진하게) */
+  function ciOcc(st, s, named) {
+    var j = st.data, d = j.days[s.D], had = j.have.indexOf(s.n) >= 0;
+    var bits = [s.k && 'Key ' + s.k, s.b && s.b + 'BPM'].filter(Boolean).join(' · '), att = [s.s && '악보 ' + s.s, s.y && '유튜브'].filter(Boolean).join(' · ');
+    var mem = d.m.map(function (m) { var now = j.now[m[1]], c = !now ? '' : now.indexOf(m[0]) >= 0 ? ' class="same"' : ' class="moved"'; return '<span' + c + '>' + esc(m[0]) + ' <b>' + esc(m[2]) + '</b></span>'; }).join('');
+    return '<label class="ci-occ' + (had ? ' had' : '') + '"><input type="checkbox" data-ci-pick="' + esc(s.id) + '"' + (ciPickedId(st, s.id) ? ' checked' : '') + (had ? ' disabled' : '') + '>' +
+      '<span class="ci-l1"><b>' + (named ? esc(s.t) : ciDate(d.d) + (d.e ? ' · ' + esc(d.e) : '')) + '</b>' + (s.x ? '<em>설교 후</em>' : '') + (named ? '<i>' + esc(s.tm) + '</i>' : ciSame(j, d)) + '</span>' +
+      '<span class="ci-l2">' + esc([bits, att].filter(Boolean).join(' · ') || '적어 둔 정보가 없어요') + '</span>' + (s.f ? '<span class="ci-l2">' + esc(s.f) + '</span>' : '') +
+      (had ? '<span class="ci-l2">이미 이 콘티에 있어요</span>' : '') +
+      (named ? '' : '<span class="ci-mem">' + (mem || '그날 편성 기록이 없어요') + '</span>' + (d.c ? '<span class="ci-l2">같은 자리 ' + d.p + '명' + (d.c > d.p ? ' · 다른 자리 ' + (d.c - d.p) + '명' : '') + '</span>' : '')) + '</label>';
   }
-  function importSearch(box) {
-    var st = importState(box), q = norm($('[data-cn-isearch]', box).value), hist = $('[data-cn-ihist]', box), found = $('[data-cn-ifound]', box);
-    if (!q) { hist.hidden = false; found.hidden = true; found.innerHTML = ''; importCount(box); return; }
-    hist.hidden = true; found.hidden = false;
-    // 곡 제목 · 원곡팀(찬양팀)으로 찾기 — 같은 곡은 한 묶음, 부른 날마다 한 줄 (그 날 Key · BPM · 섰던 멤버)
-    var groups = [], gi = {};
-    st.data.forEach(function (s) {
-      if (norm(s.t).indexOf(q) < 0 && norm(s.tm).indexOf(q) < 0) return;
-      var k = s.n || norm(s.t);
-      if (!(k in gi)) { gi[k] = groups.length; groups.push({ t: s.t, tm: s.tm, rows: [] }); }
-      var g = groups[gi[k]]; if (!g.tm && s.tm) g.tm = s.tm;
-      if (g.rows.length < 8) g.rows.push(s);
+  function ciSongs(st, rows) {
+    var by = {}, out = [], j = st.data;
+    rows.forEach(function (s) { var g = by[s.n]; if (!g) { g = by[s.n] = { n: s.n, t: s.t, tm: '', rows: [], best: 0 }; out.push(g); } if (!g.tm) g.tm = s.tm; g.rows.push(s); g.best = Math.max(g.best, j.days[s.D].c); });
+    out.forEach(function (g) {
+      g.rows.sort(function (a, b) { var x = j.days[a.D], y = j.days[b.D]; return (st.sort === 'same' ? y.c - x.c || y.p - x.p : 0) || y.d.localeCompare(x.d); });
+      g.last = g.rows.reduce(function (m, s) { var d = j.days[s.D].d; return d > m ? d : m; }, '');
     });
-    groups = groups.slice(0, 30);
-    found.innerHTML = groups.length ? groups.map(function (g) {
-      return '<div class="cn-igrp"><div class="cn-igt"><b>' + esc(g.t) + '</b>' + (g.tm ? '<span>' + esc(g.tm) + '</span>' : '') + '<small>' + g.rows.length + (g.rows.length >= 8 ? '+' : '') + '번 불렀어요</small></div>' +
-        g.rows.map(function (s) {
-          var m = [s.k, s.b && s.b + 'BPM'].filter(Boolean).join(' · '), ln = st.lineups[s.L] || '';
-          return '<label class="cn-ichk cn-iocc"><input type="checkbox" name="곡" value="' + esc(s.id) + '"' + (st.picked[s.id] ? ' checked' : '') + '>' +
-            '<span class="d">' + esc(s.d.slice(2).replace(/-/g, '.') + (s.e ? ' · ' + s.e : '')) + '</span><span class="m">' + esc(m) + (s.f ? ' · 송폼 ' + esc(s.f.length > 28 ? s.f.slice(0, 28) + '…' : s.f) : '') + '</span>' +
-            (ln ? '<span class="cn-iline">' + esc(ln) + '</span>' : '') + '</label>';
-        }).join('') + '</div>';
-    }).join('') : '<p class="ph-sub">검색 결과가 없어요. 곡 제목이나 원곡팀 이름 일부로 찾아 보세요.</p>';
-    importCount(box);
+    return out.sort(function (a, b) { return (st.sort === 'count' ? b.rows.length - a.rows.length : st.sort === 'same' ? b.best - a.best : 0) || b.last.localeCompare(a.last) || a.t.localeCompare(b.t, 'ko'); });
   }
+  function ciSongHtml(st, g, i, pre) {
+    var keys = g.rows.map(function (s) { return s.k; }).filter(function (k, x, a) { return k && a.indexOf(k) === x; }), j = st.data;
+    return '<details class="ci-song" data-ci-fill="' + pre + i + '"><summary><span class="ci-t"><b>' + esc(g.t) + '</b>' + (g.tm ? '<i>' + esc(g.tm) + '</i>' : '') + '</span>' +
+      '<span class="ci-s">' + (keys.length ? 'Key ' + esc(keys.join(', ')) + ' · ' : '') + g.rows.length + '번 · 최근 ' + ciDate(g.last) + (j.nowN ? ' · 멤버 최대 ' + g.best + '/' + j.nowN + '명 겹침' : '') + '</span></summary><div class="ci-body"></div></details>';
+  }
+  function importRender(box) {
+    var st = importState(box), j = st.data; if (!j) return;
+    var list = $('[data-ci-list]', box), q = norm($('[data-cn-isearch]', box).value);
+    $$('[data-ci-view]', box).forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-ci-view') === st.view)); });
+    var rows = j.songs.filter(function (s) { return !q || norm(s.t).indexOf(q) >= 0 || norm(s.tm).indexOf(q) >= 0; });
+    st.fill = {};
+    if (!rows.length) { list.innerHTML = '<p class="ph-sub">' + (q ? '찾는 곡이 없어요. 제목이나 찬양팀 이름 일부만 적어 보세요.' : '아직 가져올 이전 콘티가 없어요.') + '</p>'; importPicked(box); return; }
+    var html = '', max = 40 + st.more, total = 0;
+    if (st.view === 'song') {
+      var gs = ciSongs(st, rows); total = gs.length;
+      html = gs.slice(0, max).map(function (g, i) { st.fill['s' + i] = function () { return g.rows.map(function (s) { return ciOcc(st, s); }).join(''); }; return ciSongHtml(st, g, i, 's'); }).join('');
+    } else if (st.view === 'day') {
+      var ds = {}; rows.forEach(function (s) { (ds[s.D] = ds[s.D] || []).push(s); });
+      var ks = Object.keys(ds).sort(function (a, b) { var x = j.days[a], y = j.days[b]; return (st.sort === 'same' ? y.c - x.c || y.p - x.p : st.sort === 'count' ? ds[b].length - ds[a].length : 0) || y.d.localeCompare(x.d); }); total = ks.length;
+      html = ks.slice(0, max).map(function (k, i) {
+        var d = j.days[k], ss = ds[k].sort(function (a, b) { return a.x - b.x || a.o - b.o; });
+        st.fill['d' + i] = function () { return '<div class="ci-mem">' + d.m.map(function (m) { var now = j.now[m[1]]; return '<span' + (!now ? '' : now.indexOf(m[0]) >= 0 ? ' class="same"' : ' class="moved"') + '>' + esc(m[0]) + ' <b>' + esc(m[2]) + '</b></span>'; }).join('') + '</div><button type="button" class="cn-mini" data-cn-pickall>이 콘티 모두 고르기</button>' + ss.map(function (s) { return ciOcc(st, s, true); }).join(''); };
+        return '<details class="ci-song" data-ci-fill="d' + i + '"><summary><span class="ci-t"><b>' + ciDate(d.d) + '</b><i>' + esc(d.e || '주일') + '</i>' + ciSame(j, d) + '</span><span class="ci-s">' + esc(ss.map(function (s) { return s.t; }).join(' · ')) + '</span></summary><div class="ci-body"></div></details>';
+      }).join('');
+    } else {
+      var isKey = st.view === 'key', gr = {};
+      rows.forEach(function (s) { var k = isKey ? ciKey(s.k) : norm(s.tm); (gr[k] = gr[k] || { name: isKey ? k : s.tm, rows: [] }).rows.push(s); });
+      var gk = Object.keys(gr).map(function (k) { gr[k].songs = ciSongs(st, gr[k].rows); gr[k].k = k; return gr[k]; });
+      gk.sort(function (a, b) { return isKey ? ciKeyOrd(a.k) - ciKeyOrd(b.k) : (!a.k) - (!b.k) || b.songs.length - a.songs.length || a.name.localeCompare(b.name, 'ko'); }); total = gk.length;
+      html = gk.slice(0, max).map(function (g, i) {
+        st.fill['g' + i] = function () { return g.songs.map(function (x, n) { st.fill['g' + i + '_' + n] = function () { return x.rows.map(function (s) { return ciOcc(st, s); }).join(''); }; return ciSongHtml(st, x, n, 'g' + i + '_'); }).join(''); };
+        return '<details class="ci-grp" data-ci-fill="g' + i + '"' + (q && gk.length < 4 ? ' data-ci-auto' : '') + '><summary><b>' + esc(g.name ? (isKey ? 'Key ' : '') + g.name : isKey ? 'Key 적지 않은 곡' : '찬양팀 적지 않은 곡') + '</b><span>' + g.songs.length + '곡</span></summary><div class="ci-body"></div></details>';
+      }).join('');
+    }
+    list.innerHTML = html + (total > max ? '<button type="button" class="ci-more" data-ci-more>더 보기 (' + (total - max) + ')</button>' : '');
+    if (st.view === 'song' && total === 1) $('details', list).open = true;
+    $$('[data-ci-auto]', list).forEach(function (d) { d.open = true; });
+    importPicked(box);
+  }
+  function importPicked(box) {
+    var st = importState(box), n = st.picked.length, go = $('[data-ci-go]', box), p = $('[data-ci-picked]', box);
+    $$('[data-ci-pick]', box).forEach(function (i) { i.checked = ciPickedId(st, i.getAttribute('data-ci-pick')); });
+    p.hidden = !n;
+    p.innerHTML = st.picked.map(function (s) { return '<button type="button" data-ci-drop="' + esc(s.id) + '" aria-label="' + esc(s.t) + ' 빼기">' + esc(s.t) + (s.k ? ' <i>' + esc(s.k) + '</i>' : '') + ' ×</button><input type="hidden" name="곡" value="' + esc(s.id) + '">'; }).join('');
+    go.disabled = !n; go.textContent = n ? n + '곡 가져오기' : '곡을 골라 주세요';
+  }
+  /** 고르기 — 같은 곡은 한 날 것만 (다른 날을 고르면 바뀜) */
+  function importPick(box, id, on) {
+    var st = importState(box), s = st.data.songs.filter(function (x) { return x.id === id; })[0]; if (!s) return;
+    st.picked = st.picked.filter(function (x) { return x.id !== id && (!on || x.n !== s.n); });
+    if (on && st.data.have.indexOf(s.n) < 0) st.picked.push(s);
+  }
+  document.addEventListener('toggle', function (e) {
+    var d = e.target; if (!d.open || !d.matches || !d.matches('[data-ci-fill]')) return;
+    var b = d.lastElementChild; if (b.childNodes.length) return;
+    var box = d.closest('[data-cn-import]'), f = importState(box).fill[d.getAttribute('data-ci-fill')]; if (f) b.innerHTML = f();
+  }, true);
 
   /* ================================================================ 카카오톡 콘티 요약 복사 */
   function toolMsg(card, text, bad) {
@@ -364,13 +428,23 @@
         e.preventDefault(); var c6 = ytCtx(el); if (c6) { c6.input.value = ''; fire(c6.input, 'input'); fire(c6.input, 'change'); renderPick(c6, ''); c6.pick.removeAttribute('data-id'); }
         return;
       }
-      if ((el = t.closest('[data-cn-pickall]'))) {
-        e.preventDefault();
-        var body = el.closest('.cn-ibody'), boxes = $$('input[type="checkbox"]', body), all = boxes.every(function (b) { return b.checked; });
-        boxes.forEach(function (b) { b.checked = !all; });
-        el.textContent = all ? '이 콘티 전체 선택' : '선택 해제';
-        var imp = el.closest('[data-cn-import]'); if (imp) importCount(imp);
+      if ((el = t.closest('[data-ci-way]'))) {
+        var wrap = el.closest('[data-v13-add]'), way = el.getAttribute('data-ci-way');
+        $$('[data-ci-way]', wrap).forEach(function (b) { b.setAttribute('aria-selected', String(b === el)); });
+        $$('[data-a13-p]', wrap).forEach(function (p) { p.hidden = p.getAttribute('data-a13-p') !== way; });
+        if (way === 'past') importLoad($('[data-cn-import]', wrap));
         return;
+      }
+      var cbox = t.closest('[data-cn-import]');
+      if (cbox) {
+        if ((el = t.closest('[data-ci-view]'))) { importState(cbox).view = el.getAttribute('data-ci-view'); importState(cbox).more = 0; importRender(cbox); return; }
+        if (t.closest('[data-ci-more]')) { importState(cbox).more += 80; importRender(cbox); return; }
+        if (t.closest('[data-ci-retry]')) { importLoad(cbox); return; }
+        if ((el = t.closest('[data-ci-drop]'))) { importPick(cbox, el.getAttribute('data-ci-drop'), false); importPicked(cbox); return; }
+        if ((el = t.closest('[data-cn-pickall]'))) {
+          var bs = $$('[data-ci-pick]:not(:disabled)', el.closest('.ci-body')), allOn = bs.every(function (b) { return b.checked; });
+          bs.forEach(function (b) { importPick(cbox, b.getAttribute('data-ci-pick'), !allOn); }); importPicked(cbox); return;
+        }
       }
       if ((el = t.closest('[data-cn-copy]'))) { e.preventDefault(); copyValue(el); return; }
       if ((el = t.closest('[data-cn-kakao]'))) { e.preventDefault(); kakaoCopy(el); return; }
@@ -395,15 +469,12 @@
       var t = e.target; if (!t || !t.matches) return;
       if (t.matches('[data-cn-ytlink]')) { var c = ytCtx(t); if (c) syncPick(c, false); return; }
       if (t.matches('[data-cn-ytq]')) { t.removeAttribute('data-auto'); return; }
-      if (t.matches('[data-cn-isearch]')) { var box = t.closest('[data-cn-import]'); if (box) importSearch(box); return; }
+      if (t.matches('[data-cn-isearch]')) { var box = t.closest('[data-cn-import]'); if (box) { importState(box).more = 0; importRender(box); } return; }
     });
     document.addEventListener('change', function (e) {
       var t = e.target; if (!t || !t.matches) return;
-      if (t.matches('[data-cn-import] input[name="곡"]')) {
-        var box = t.closest('[data-cn-import]'), st = importState(box);
-        if (t.closest('[data-cn-ifound]')) st.picked[t.value] = t.checked;
-        importCount(box); return;
-      }
+      if (t.matches('[data-ci-pick]')) { var ib = t.closest('[data-cn-import]'); importPick(ib, t.getAttribute('data-ci-pick'), t.checked); importPicked(ib); return; }
+      if (t.matches('[data-ci-sort]')) { var sb = t.closest('[data-cn-import]'); importState(sb).sort = t.value; importRender(sb); return; }
       if (t.matches('[data-cn-sametoggle]')) {
         var f = t.closest('[data-cn-same]'), b = f && $('.cn-samebody', f);
         if (b) b.hidden = !t.checked;
@@ -418,13 +489,12 @@
     });
     document.addEventListener('submit', function (e) {                                       // 곡을 하나도 안 골랐으면 보내지 않음
       var f = e.target; if (!f || !f.matches) return;
-      if (f.matches('.cn-importform') && !$$('input[name="곡"]:checked', f).length) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (f.matches('.cn-importform') && !$$('input[name="곡"]', f).length) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
   }
 
   /** 새로 들어온 칸 정리 — 링크가 이미 있는 칸은 건드리지 않고, 새 입력 폼만 초기 상태로 */
   function mountConti(root) {
-    $$('[data-cn-import]', root).forEach(function (box) { importCount(box); });
   }
 
 
@@ -776,19 +846,19 @@
   function mountSplit(root) {
     root.querySelectorAll('form[data-cn-split]:not([data-cn-split-on])').forEach(function (box) {
       box.setAttribute('data-cn-split-on', '1');
-      var src = box.getAttribute('data-src'), hint = $('[data-cn-splithint]', box), body = $('[data-cn-splitbody]', box), host = $('[data-cn-splitthumbs]', box), go = $('[data-cn-splitgo]', box), file = $('[data-cn-splitfile]', box);
+      var src = box.getAttribute('data-src'), hint = $('[data-cn-splithint]', box), body = $('[data-cn-splitbody]', box), host = $('[data-cn-splitthumbs]', box), go = $('[data-cn-splitgo]', box);
       var inputs = $$('[data-cn-pages]', box), pdf = null, texts = null, n = 0, cur = 0, tk = 0;
       function say(t, bad) { hint.textContent = t; hint.classList.toggle('bad', !!bad); }
       function ranges() { return inputs.map(function (i) { return pagesIn(i.value, n); }); }
       function paint() {
-        var rg = ranges(), cnt = rg.filter(function (r) { return r.length; }).length, verb = go.getAttribute('data-verb');
+        var rg = ranges(), cnt = rg.filter(function (r) { return r.length; }).length;
         inputs.forEach(function (x, i) { x.closest('[data-cn-splitrow]').classList.toggle('cur', i === cur); });
         $$('[data-p]', host).forEach(function (b) {
           var p = +b.getAttribute('data-p'), own = []; rg.forEach(function (r, i) { if (r.indexOf(p) >= 0) own.push(i); });
           b.classList.toggle('on', own.length > 0); b.classList.toggle('cur', own.indexOf(cur) >= 0);
           $('span', b).textContent = own.length ? own.map(function (i) { return inputs[i].getAttribute('data-cn-pages'); }).join(' · ') : '—';
         });
-        go.textContent = verb === '저장' ? (cnt ? cnt + '곡 페이지 연결 저장' : '페이지 연결 모두 풀기') : (cnt ? '올리고 ' + cnt + '곡에 연결' : '파일만 올리기');
+        go.textContent = cnt ? cnt + '곡 페이지 연결 저장' : '페이지 연결 모두 풀기';
       }
       /* 페이지를 누르면 — 고른 곡이 거기서 시작 (다음 곡 앞까지). 이미 그 곡의 페이지면 거기까지로 줄임 */
       function tap(p) {
@@ -827,7 +897,7 @@
           hit++; if (all || !x.hasAttribute('data-own')) x.value = res[i];
         });
         cur = Math.max(0, inputs.findIndex(function (x) { return !x.value.trim() && !x.hasAttribute('data-own'); }));
-        say('전체 ' + n + '페이지 · ' + hit + '곡을 찾았어요.' + (miss.length ? ' 못 찾은 곡: ' + miss.join(', ') + ' — 시작하는 페이지를 눌러 주세요.' : ' 맞는지 보고 ' + go.getAttribute('data-verb') + '를 누르세요.'));
+        say('전체 ' + n + '페이지 · ' + hit + '곡을 찾았어요.' + (miss.length ? ' 못 찾은 곡: ' + miss.join(', ') + ' — 시작하는 페이지를 눌러 주세요.' : ' 맞는지 보고 저장을 누르세요.'));
         paint();
       }
       function open(data) {
@@ -837,17 +907,12 @@
           return Promise.all(jobs).then(function (t) {
             if (my !== tk) return;
             pdf = doc; texts = t; n = doc.numPages; body.hidden = false;
-            if (src && box.getAttribute('data-has') === '1') { say('전체 ' + n + '페이지. 곡을 고르고 시작하는 페이지를 누르면 바뀌어요.'); paint(); } else { inputs.forEach(function (x) { if (!src) x.value = ''; }); fill(false); }
+            if (box.getAttribute('data-has') === '1') { say('전체 ' + n + '페이지. 곡을 고르고 시작하는 페이지를 누르면 바뀌어요.'); paint(); } else fill(false);
             thumbs(); paint();
           });
         }).catch(function () { if (my !== tk) return; body.hidden = false; host.innerHTML = ''; paint(); say('미리보기를 열지 못했어요. 곡마다 페이지를 직접 적어 주세요 (예: 2-3).', true); });
       }
-      if (file) file.addEventListener('change', function () {
-        var f = file.files && file.files[0]; if (!f) { body.hidden = true; return; }
-        if (f.size > 25 * 1024 * 1024) { file.value = ''; body.hidden = true; say('25MB 보다 큰 파일은 올릴 수 없어요. 용량을 줄여 다시 골라 주세요.', true); return; }
-        f.arrayBuffer().then(function (b) { open({ data: new Uint8Array(b) }); });
-      });
-      var det = src && box.closest('[data-cn-splitbox]');
+      var det = box.closest('[data-cn-splitbox]');
       if (det) det.addEventListener('toggle', function () { if (det.open && !pdf) open({ url: src, withCredentials: true }); });
       host.addEventListener('click', function (e) { var b = e.target.closest('[data-p]'); if (b) tap(+b.getAttribute('data-p')); });
       inputs.forEach(function (x, i) { x.addEventListener('focus', function () { cur = i; paint(); }); x.addEventListener('input', paint); });

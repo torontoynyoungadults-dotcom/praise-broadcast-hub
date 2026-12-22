@@ -2063,30 +2063,11 @@ body .sh13-steps p.sh13-n { color: #6E5A2E; font-size: 12px; }
 .cn-chpick-row form{margin:0}
 .cn-chpick-row small{color:#5C635F;font-weight:400}
 
-/* 이전 콘티에서 가져오기 — 곡 제목 · 원곡팀 검색 결과 (곡 묶음 → 부른 날마다 한 줄 + 그 날 섰던 멤버) */
-.cn-igrp { display: grid; gap: 6px; padding: 10px 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
-.cn-igrp:last-child { border-bottom: 0; }
-.cn-igt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 0 2px; }
-.cn-igt b { font-size: 15px; font-weight: 800; }
-.cn-igt span { font-size: 12.5px; color: var(--dim); }
-.cn-igt small { margin-left: auto; font-size: 11.5px; color: var(--dim); }
-.cn-ichk.cn-iocc { grid-template-columns: auto 1fr; grid-template-areas: none; row-gap: 2px; }
-.cn-ichk.cn-iocc input { grid-row: 1 / span 3; grid-column: 1; }
-.cn-ichk.cn-iocc .d { grid-column: 2; font-size: 13px; font-weight: 700; color: var(--ink); }
-.cn-ichk.cn-iocc .m { grid-area: auto; grid-column: 2; }
-.cn-iline { grid-column: 2; display: block; font-size: 11.5px; line-height: 1.45; color: var(--dim); overflow-wrap: anywhere; }
-p.cn-iline { margin: 0 0 8px; display: flex; gap: 6px; align-items: flex-start; }
-p.cn-iline svg { flex: none; width: 14px; height: 14px; margin-top: 1px; }
-
-/* 여러 곡 악보 한 파일로 올리기 — 곡별 페이지 연결 */
+/* 묶음 악보 — 곡별 페이지 연결 */
 .cn-pack { margin-top: 10px; }
 .cn-pack > summary svg { width: 16px; height: 16px; vertical-align: -3px; }
 .cn-packitem { margin: 8px 0; }
 .cn-packedit > summary { cursor: pointer; padding: 8px 2px; font-size: 13.5px; font-weight: 700; }
-.cn-packfile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 12px; border: 1px dashed var(--line); font-size: 14px; font-weight: 700; }
-.cn-packfile span { display: inline-flex; align-items: center; gap: 6px; }
-.cn-packfile svg { width: 16px; height: 16px; }
-.cn-packfile input { flex: 1 1 200px; min-width: 0; max-width: 100%; }
 .cn-splithint.bad { color: var(--c-rose); }
 .cn-splitform .cn-splitrow { cursor: pointer; border-radius: 0; grid-template-columns: 48px minmax(0, 1fr) 92px; }
 
@@ -2106,4 +2087,73 @@ p.cn-iline svg { flex: none; width: 14px; height: 14px; margin-top: 1px; }
 .cn-splitt small { display: block; margin: 1px 0 0; }
 .cn-splitth i { position: static; justify-self: center; padding: 0; border: 0; background: none; font-size: 12.5px; }
 .cn-splitth { gap: 2px; justify-items: stretch; text-align: center; }
-.cn-ichk.cn-iocc { background: transparent; border-color: var(--line); border-radius: 0; }
+
+/* 콘티 올리기 — 두 가지 길(이전 콘티 · 새 곡) + 이전 콘티에서 고르기 */
+.ci-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px; }
+.ci-ways button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 4px; align-content: start; min-height: 96px; padding: 14px; background: #fff; border: 1px solid #DEDDD8; color: #17201C; }
+.ci-ways button svg { width: 20px; height: 20px; color: #9C7F45; }
+.ci-ways button b { font-family: 'MaruBuri', serif; font-size: 17px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+.ci-ways button small { font-size: 12px; line-height: 1.45; color: #5C6660; word-break: keep-all; }
+.ci-ways button:hover { border-color: #9C7F45; }
+.ci-ways button:focus-visible, .ci-views button:focus-visible, .ci summary:focus-visible, .ci-picked button:focus-visible { outline: 2px solid #C6A664; outline-offset: 2px; }
+.ci-ways button[aria-selected="true"] { background: #0F1A16; border-color: #0F1A16; color: #ECE6D9; }
+.ci-ways button[aria-selected="true"] small { color: #D9D2C3; }
+.ci-ways button[aria-selected="true"] svg { color: #C6A664; }
+body .a13-imp { padding: 4px 14px 0; }
+.ci { display: flex; flex-direction: column; gap: 12px; margin: 0; color: #17201C; }
+.ci-views { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid #DEDDD8; }
+.ci-views button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 44px; text-align: center; font-size: 14px; color: #5C6660; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ci-views button[aria-selected="true"] { color: #17201C; font-weight: 700; border-bottom-color: #C6A664; }
+.ci-find { display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-theme] body .ci-find input[type="search"] { flex: 1 1 220px; min-width: 0; margin: 0; background: #fff !important; color: #17201C !important; border-radius: 0 !important; }
+html[data-theme] body .ci-find select { flex: 0 1 auto; width: auto; min-height: 44px; padding: 0 30px 0 12px; font-size: 13.5px; border: 1px solid #DEDDD8; border-radius: 0; background-color: #fff; color: #17201C; }
+.ci-today { font-size: 12.5px; line-height: 1.6; color: #5C6660; word-break: keep-all; }
+.ci-today b { color: #17201C; margin-right: 4px; }
+.ci-list { display: flex; flex-direction: column; background: #fff; border: 1px solid #E4E3DF; }
+.ci-list > p { padding: 16px; margin: 0; }
+.ci-song, .ci-grp { border-bottom: 1px solid #EEEDEA; }
+.ci-list > :last-child { border-bottom: 0; }
+.ci summary { list-style: none; cursor: pointer; position: relative; padding: 12px 34px 12px 14px; }
+.ci summary::-webkit-details-marker { display: none; }
+.ci summary::after { content: ''; position: absolute; right: 15px; top: 20px; width: 7px; height: 7px; border: solid #9C7F45; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.ci details[open] > summary::after { transform: rotate(225deg); top: 24px; }
+.ci-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ci-t b { font-family: 'MaruBuri', serif; font-size: 16.5px; font-weight: 700; }
+.ci-t i { font-style: normal; font-size: 12.5px; color: #6E5A2E; }
+.ci-s { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: #5C6660; }
+.ci-grp > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ci-grp > summary b { font-size: 15px; }
+.ci-grp > summary span { font-size: 12.5px; color: #5C6660; }
+.ci-grp > .ci-body { padding: 0 0 0 12px; border-top: 1px solid #EEEDEA; display: block; }
+.ci-grp .ci-song:last-child { border-bottom: 0; }
+.ci-body { display: grid; gap: 8px; padding: 0 12px 12px; }
+.ci-body:empty { display: none !important; }
+.ci-body > .cn-mini { justify-self: start; }
+.ci-same { margin-left: auto; font-size: 12px; font-weight: 700; color: #6E5A2E; white-space: nowrap; }
+.ci-same.no { color: #7C867F; font-weight: 400; }
+.ci-occ { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 3px 10px; padding: 12px; margin: 0; border: 1px solid #E4E3DF; background: #fff; cursor: pointer; }
+.ci-occ:has(input:checked) { border-color: #C6A664; background: #FBF7EC; box-shadow: inset 0 0 0 1px #C6A664; }
+.ci-occ.had { cursor: default; opacity: .6; }
+.ci-occ > input { grid-row: 1 / span 6; width: 20px; height: 20px; margin: 1px 0 0; accent-color: #0F1A16; }
+.ci-occ > span { grid-column: 2; }
+.ci-l1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14.5px; }
+.ci-l1 em { font-style: normal; font-size: 11.5px; color: #8A4A12; }
+.ci-l1 i { font-style: normal; font-size: 12.5px; color: #6E5A2E; }
+.ci-l2 { font-size: 12.5px; line-height: 1.5; color: #5C6660; overflow-wrap: anywhere; }
+.ci-mem { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; font-size: 12px; color: #7C867F; }
+.ci-mem span { padding: 3px 7px; border: 1px solid #EEEDEA; white-space: nowrap; }
+.ci-mem b { font-weight: 500; }
+.ci-mem .same { background: #F3E9CF; border-color: #E2CC97; color: #17201C; }
+.ci-mem .moved { border-color: #C6A664; color: #17201C; }
+.ci-mem .same b, .ci-mem .moved b { font-weight: 700; }
+.ci-more { all: unset; cursor: pointer; text-align: center; padding: 14px; font-size: 13.5px; color: #6E5A2E; }
+.ci-picked { display: flex; flex-wrap: wrap; gap: 6px; }
+.ci-picked[hidden] { display: none; }
+.ci-picked button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 34px; padding: 6px 10px; font-size: 13px; background: #FBF7EC; border: 1px solid #C6A664; color: #17201C; }
+.ci-picked i { font-style: normal; color: #6E5A2E; }
+body .ci-bar { margin: 0 -14px; padding: 12px 14px 14px; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ci-opts { display: flex; gap: 14px; font-size: 13px; }
+.ci-opts label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+body .ci-bar .a13-go { flex: 1 1 200px; min-height: 52px; }
+body .ci-bar .a13-go:disabled { opacity: 1 !important; background: #fff; color: #7C867F; border: 1px solid #DEDDD8; cursor: default; }
+@media (min-width: 700px) { .ci-ways button { min-height: 88px; padding: 16px 18px; } }

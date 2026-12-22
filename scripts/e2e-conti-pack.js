@@ -1,5 +1,5 @@
 /**
- * 콘티 — ① 이전 콘티에서 가져오기: 곡 제목 · 원곡팀 검색 + 그 날 섰던 멤버   ② 여러 곡이 든 PDF 하나 올리고 곡별 페이지 연결 (브라우저 시험)
+ * 콘티 — ① 올리기: 이전 콘티에서 가져오기(곡별 · 찬양팀별 · Key별 · 날짜별 · 멤버 겹침) / 새로운 곡 만들기   ② 이미 올린 묶음 악보(여러 곡 PDF)의 곡별 페이지 연결 (브라우저 시험)
  *   NODE_PATH=$(npm root -g) node scripts/e2e-conti-pack.js [화면 저장 폴더]
  */
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret-'.repeat(4);
@@ -15,7 +15,7 @@ const TABS = { '회원': [{ ID: 'm1', 이메일: 'lead@test', 이름: '김리더
   '찬양콘티': [
     song({ ID: 'A', 순서: 1, 제목: 'Way Maker', 팀: 'Sinach' }), song({ ID: 'B', 순서: 2, 제목: 'Holy Forever', 팀: 'Bethel' }), song({ ID: 'C', 순서: 3, 제목: 'Amazing Grace' }), song({ ID: 'D', 순서: 4, 제목: 'Goodness of God' }),
     song({ ID: 'P1', 날짜: '2026-11-01', 순서: 1, 제목: '은혜', 팀: '마커스워십', Key: 'A' }), song({ ID: 'P2', 날짜: '2026-09-06', 순서: 2, 제목: '은혜', 팀: '마커스워십', Key: 'Bb' }), song({ ID: 'P3', 날짜: '2026-09-06', 순서: 1, 제목: '주님의 사랑', 팀: '어노인팅' })],
-  '찬양편성': [['2026-11-01', '인도자', '강산'], ['2026-11-01', '드럼', '조혜성'], ['2026-11-01', '음향', '박음향'], ['2026-09-06', '인도자', '김리더']].map((x, i) => ({ ID: 'l' + i, 팀ID: TEAM, 날짜: x[0], 포지션: x[1], 이름: x[2], 행사ID: '' })),
+  '찬양편성': [['2026-11-01', '인도자', '강산'], ['2026-11-01', '드럼', '조혜성'], ['2026-11-01', '음향', '박음향'], ['2026-09-06', '인도자', '김리더'], ['2026-09-06', '드럼', '조혜성'], [DATE, '인도자', '김리더'], [DATE, '드럼', '조혜성'], [DATE, '베이스', '이베이스'], [DATE, '음향', '박음향']].map((x, i) => ({ ID: 'l' + i, 팀ID: TEAM, 날짜: x[0], 포지션: x[1], 이름: x[2], 행사ID: '' })),
   '악보저장소': [{ ID: 'OWN', 팀ID: TEAM, 날짜: DATE, 행사ID: '', 곡ID: 'D', 제목: 'gog', 파일링크: '/sheet/OWNOWNOWNOWN' }] };
 const rowsOf = (tab) => (TABS[tab] = TABS[tab] || []);
 const sheetsDbPath = require.resolve(path.join(ROOT, 'lib/sheetsDb'));
@@ -64,33 +64,53 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   const shot = async (sel, n) => { if (SHOT) await page.locator(sel).first().screenshot({ path: path.join(SHOT, n + '.png') }); };
   await page.goto(URL0);
 
-  console.log('■ 이전 콘티 검색');
-  await page.click('.v13-addbtn'); await page.click('.a13-tabs button:nth-child(3)');
-  await page.fill('[data-cn-isearch]', '마커스');
-  let t = await page.textContent('[data-cn-ifound]');
-  ok(/은혜/.test(t) && !/주님의 사랑/.test(t) && await page.locator('.cn-iocc').count() === 2, '원곡팀 「마커스」 → 은혜, 부른 날 2번', t);
-  ok(/드럼 조혜성/.test(t) && /인도자/.test(t) && !/박음향/.test(t), '그 날 섰던 멤버가 보임 (음향 제외)', t);
-  await shot('[data-cn-import]', 'search');
-  await page.fill('[data-cn-isearch]', '주님의'); ok(/어노인팅/.test(await page.textContent('[data-cn-ifound]')), '곡 제목으로도 찾음');
-  await page.fill('[data-cn-isearch]', '마커스'); await page.locator('.cn-iocc input').nth(1).check();
-  await page.click('[data-cn-import] button[type=submit]'); await sleep(1500);
+  console.log('■ 올리기');
+  ok(!/여러 곡 악보 한 파일로|한꺼번에/.test(await page.content()), '여러 곡 한 번에 올리기는 없어짐');
+  await page.click('.v13-addbtn');
+  ok(await page.locator('[data-ci-way]:visible').count() === 2 && !await page.locator('[data-a13-p]:visible').count(), '올리기 → 두 가지만 보임');
+  await shot('[data-v13-add]', 'ways');
+  await page.click('[data-ci-way=new]'); ok(await page.locator('[data-a13-p=new] input[name="제목"]').first().isVisible(), '새로운 곡 만들기 → 예전 폼');
+  await page.click('[data-ci-way=past]'); await page.waitForSelector('.ci-song');
+  const L = '[data-ci-list] ', txt = () => page.textContent('[data-ci-list]');
+  ok(await page.locator(L + '.ci-song').count() === 2 && /이번에 서는 멤버 3명/.test(await page.textContent('[data-ci-today]')), '곡별: 같은 곡은 한 줄 · 오늘 멤버 3명(음향 제외)');
+  await page.locator(L + '.ci-song summary').first().click(); await sleep(200);
+  let t = await txt();
+  ok(/은혜/.test(t) && await page.locator('.ci-occ').count() === 2 && /1\/3명 겹침/.test(t) && /2\/3명 겹침/.test(t), '펼치면 부른 날마다 멤버 겹침', t);
+  ok(/드럼 조혜성/.test(t) && !/박음향/.test(t) && await page.locator('.ci-occ').first().locator('.same').count() === 1, '섰던 멤버 · 오늘도 서는 사람 표시', t);
+  await shot('[data-v13-add]', 'song');
+  await page.selectOption('[data-ci-sort]', 'same'); await page.locator(L + '.ci-song', { hasText: '은혜' }).locator('summary').click(); await sleep(200);
+  ok(/2026\.09\.06/.test(await page.locator(L + '.ci-song[open] .ci-occ').first().textContent()), '많이 겹치는 순 → 9/6 이 먼저');
+  await page.selectOption('[data-ci-sort]', 'recent');
+  await page.click('[data-ci-view=team]'); t = await txt(); ok(/마커스워십1곡/.test(t) && /어노인팅1곡/.test(t), '찬양팀별', t);
+  await page.locator(L + '.ci-grp summary', { hasText: '마커스' }).click(); await page.locator(L + '.ci-song summary').first().click(); await sleep(200); await sleep(200); ok(await page.locator('.ci-occ').count() === 2, '찬양팀 → 곡 → 부른 날');
+  await shot('[data-v13-add]', 'team');
+  await page.click('[data-ci-view=key]'); t = await txt(); ok(/Key G1곡.*Key A1곡.*Key Bb1곡/.test(t), 'Key별 (음 순서)', t);
+  await page.click('[data-ci-view=day]'); await page.locator(L + '.ci-song summary').nth(1).click(); await sleep(200); await page.click('[data-cn-pickall]');
+  ok(/2곡 가져오기/.test(await page.textContent('[data-ci-go]')), '날짜별 → 이 콘티 모두 고르기 2곡');
+  await shot('[data-v13-add]', 'day');
+  await page.locator('[data-ci-drop]', { hasText: '주님의' }).click();
+  await page.click('[data-ci-view=song]'); await page.fill('[data-cn-isearch]', '마커스'); t = await txt();
+  ok(/은혜/.test(t) && !/주님의 사랑/.test(t) && await page.locator('.ci-occ input:checked').count() === 1, '찬양팀 이름으로 찾기 · 고른 것은 그대로', t);
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '폰에서 옆으로 넘치지 않음');
+  await page.click('[data-ci-go]'); await sleep(1500);
   const got = rowsOf('찬양콘티').find((r) => r['날짜'] === DATE && r['제목'] === '은혜');
-  ok(got && got['Key'] === 'Bb', '고른 날(Key Bb)의 곡을 가져옴', got);
+  ok(got && got['Key'] === 'Bb' && !rowsOf('찬양콘티').some((r) => r['날짜'] === DATE && r['제목'] === '주님의 사랑'), '고른 날(Key Bb)의 곡만 가져옴', got);
   if (got) rowsOf('찬양콘티').splice(rowsOf('찬양콘티').indexOf(got), 1);
 
-  console.log('■ PDF 하나 → 곡별 페이지');
-  await page.goto(URL0); await page.click('.cn-pack > summary');
-  const vals = () => page.$$eval('.cn-pack > form [data-cn-pages]', (a) => a.map((x) => x.value));
-  const F = '.cn-pack > form ';
-  await page.setInputFiles(F + 'input[type=file]', { name: 'pack.pdf', mimeType: 'application/pdf', buffer: PACK });
-  await page.waitForSelector(F + '.cn-splitth'); await sleep(800);
+  console.log('■ 이미 올린 묶음 악보 → 곡별 페이지');
+  const pack = (id, buf) => { FILES['/sheet/' + id] = buf; rowsOf('악보저장소').push({ ID: id, 팀ID: TEAM, 날짜: DATE, 행사ID: '', 곡ID: '', 제목: id, 파일링크: '/sheet/' + id }); };
+  pack('PACKAPACKAPACKA', PACK);
+  const F = '.cn-packitem:last-of-type .cn-packedit form ';
+  const vals = () => page.$$eval(F + '[data-cn-pages]', (a) => a.map((x) => x.value));
+  const openPack = async () => { await page.goto(URL0); await page.click('.cn-pack > summary'); await page.locator('.cn-packedit > summary').last().click(); await page.waitForSelector(F + '.cn-splitth'); await sleep(800); };
+  await openPack();
   let v = await vals();
   ok(JSON.stringify(v) === '["4","2-3","5-6",""]', '목차는 건너뛰고 순서가 달라도 페이지를 찾음 · 악보 있는 곡은 비워 둠', v);
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '폰에서 옆으로 넘치지 않음');
   await shot('.cn-pack', 'pack');
   const t0 = Date.now(); await page.click(F + '[data-cn-splitgo]');
   await page.waitForSelector('.cn-topmsg'); console.log('    저장까지 ' + (Date.now() - t0) + 'ms');
-  ok(/3곡에 페이지를 연결/.test(await page.textContent('.cn-topmsg')), '올리기 한 번으로 3곡 연결');
+  ok(/3곡에 페이지를 연결/.test(await page.textContent('.cn-topmsg')), '저장 한 번으로 3곡 연결');
   await sleep(4000);
   const files = (id) => rowsOf('악보저장소').filter((r) => r['곡ID'] === id);
   const PL = async (id) => (await PDFDocument.load(FILES[files(id)[0]['파일링크']])).getPageCount();
@@ -101,21 +121,17 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
 
   console.log('■ 다시 연결 · 스캔 악보 · 되돌리기');
   const keep = files('A')[0]['ID'];
-  await page.goto(URL0); await page.click('.cn-pack > summary'); await page.click('.cn-packedit > summary');
-  const E = '.cn-packedit form '; await page.waitForSelector(E + '.cn-splitth'); await sleep(300);
+  await openPack(); const E = F;
   await page.fill(E + 'input[name="쪽_C"]', '5'); await page.click(E + '[data-cn-splitgo]'); await page.waitForSelector('.cn-topmsg'); await sleep(3000);
   ok(await PL('C') === 1 && files('A')[0]['ID'] === keep, '고친 곡만 새로 만들고 나머지는 그대로');
-  await page.click('.cn-pack > summary').catch(() => {});
-  await page.goto(URL0); await page.click('.cn-pack > summary');
-  await page.setInputFiles(F + 'input[type=file]', { name: 'scan.pdf', mimeType: 'application/pdf', buffer: SCAN });
-  await page.waitForSelector(F + '.cn-splitth'); await sleep(500);
+  pack('SCANBSCANBSCANB', SCAN); await openPack();
   for (const p of [1, 2, 4]) await page.click(F + '[data-p="' + p + '"]');
   v = await vals(); ok(JSON.stringify(v) === '["1","2-3","4",""]', '스캔 악보: 시작 페이지만 순서대로 누르면 됨', v);
   await page.uncheck(F + 'input[name=header]'); await page.click(F + '[data-cn-splitgo]'); await page.waitForSelector('.cn-topmsg'); await sleep(500);
   const raw = files('B').find((r) => r['쪽'] === '2-3'); ok(raw && !raw['메모'], '머리말 끄면 원본 파일 + 페이지로만 연결', files('B'));
   const lg = rowsOf('콘티변경기록').filter((r) => r['종류'] === '악보추가').pop(); const before = rowsOf('악보저장소').length;
   await fetch(BASE + '/conti/history/undo', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ team: TEAM, id: lg['ID'], date: DATE }) });
-  ok(rowsOf('악보저장소').length === before - 4, '변경기록에서 한 번에 되돌림 (파일 + 3곡)', [before, rowsOf('악보저장소').length]);
+  ok(rowsOf('악보저장소').length === before - 3, '변경기록에서 한 번에 되돌림 (3곡)', [before, rowsOf('악보저장소').length]);
 
   console.log('■ 지난 콘티의 묶음 악보에서 곡만 가져왔을 때 — 라이브 악보에 그 곡 페이지만');
   FILES['/sheet/OLDPACKOLDPACK'] = PACK;
@@ -129,6 +145,8 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   ok(lh.includes(ls.sheetIdOf(TEAM, ns['파일링크'])) && !lh.includes('OLDPACKOLDPACK'), '라이브 악보 목록에 묶음 파일이 없음');
   const an = ls.readLayer(TEAM, ls.sheetIdOf(TEAM, ns['파일링크']), 'song', '*'); ok(an.length === 1 && an[0].pg === 2, '그 페이지의 필기만 따라옴 (3페이지 → 2페이지)', an);
   const osf = rowsOf('악보저장소').find((r) => r['ID'] === 'OSF'); ok(osf['쪽'] === '2-3', '지난 콘티의 묶음 악보는 그대로');
+  await page.setViewportSize({ width: 1100, height: 900 }); await page.goto(BASE + '/conti?team=Kairos&date=2027-02-07'); await page.waitForSelector('[data-ci-way]:visible');
+  ok(true, '곡이 없는 콘티는 두 가지가 처음부터 보임'); await page.click('[data-ci-way=past]'); await page.waitForSelector('.ci-song'); await page.locator('.ci-song summary').first().click(); await shot('[data-v13-add]', 'wide');
   const pg = await fetch(BASE + '/practice-conti?team=Kairos'); ok(pg.status === 200, '연습 콘티 화면도 열림', pg.status);
   ok(!errs.length, '화면 오류 없음', errs);
   await br.close(); server.close();
