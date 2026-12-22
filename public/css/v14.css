@@ -85,9 +85,6 @@ html body .c2-q b { font-size: 15px; font-weight: 700; color: #17201C; }
 html body .c2-q:hover { border-color: #9C7F45 !important; }
 html body .c2-q[disabled] { cursor: default; opacity: .45; }
 html body .c2-live:focus-visible, html body .c2-q:focus-visible, html body .c2-i:focus-visible, html body .c2-head button:focus-visible { outline: 2px solid #C6A664; outline-offset: 2px; }
-html body .c2-yt .cn-yplay { margin: 0 !important; border: 0 !important; padding: 0 !important; background: transparent !important; }
-html body .c2-yt .cn-yplay-bar, html body .c2-yt .cn-ymiss { display: none !important; }
-html body .c2-yt .cn-yplayer:not([hidden]) { margin-top: 8px; }
 .c2-under { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0 12px; padding: 0 4px; }
 html body .c2-under .v13-pline { flex: 1; min-width: 0; min-height: 40px; display: flex !important; align-items: center; gap: 6px; padding: 0 !important; margin: 0 !important; border: 0 !important; background: none !important; font-size: 14px !important; color: #4C5650 !important; text-decoration: none; }
 html body .c2-under .v13-pline .k { font-size: 14px !important; font-weight: 700; color: #17201C !important; }
@@ -186,7 +183,6 @@ html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.c2-card.c2-card.c2-card { paddi
 html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.lu-card.lu-card.lu-card { padding: 14px 12px 12px !important; margin: 0 0 14px !important; border: 1px solid #E4E3DF !important; box-shadow: none !important; background: #fff !important; }
 html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.v13-recs.v13-recs.v13-recs, html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.v13-share.v13-share.v13-share { margin: 0 0 14px !important; border: 1px solid #E4E3DF !important; box-shadow: none !important; }
 @media (min-width: 700px) { html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.lu-card.lu-card.lu-card { padding: 18px 22px !important; } }
-.c2-yt:not(:has(.cn-yplayer:not([hidden]))) { display: none; }
 html body .ph-wrap #ph-tabbody .c2 .ph-songsheets.c2-sheets.c2-sheets { margin: 0 !important; padding: 0 12px !important; }
 html body .ph-bar { align-items: center !important; }
 html body .ph-bar .ph-brand { align-self: center; }
@@ -389,3 +385,39 @@ html body .h14-notice li button { all: unset; cursor: pointer; padding: 6px 0 6p
   html body #ph-tabbody:has(> .h14-card) > :is(.h14-sec, .hm-intro) { grid-column: 2; }
   html body #ph-tabbody:has(> .h14-card) > .h14-notice { grid-row: 5; } html body #ph-tabbody:has(> .h14-card) > .h14-sec:has(#h14-up) { grid-row: 6; } html body #ph-tabbody:has(> .h14-card) > .h14-sec:has(#h14-news) { grid-row: 7; } html body #ph-tabbody:has(> .h14-card) > .hm-intro { grid-row: 8; }
 }
+
+/* ---------- 앱 안 유튜브 연습 플레이어 (public/js/ytprac.js) ---------- */
+.yp { box-sizing: border-box; margin: 4px 0 12px; padding: 0 14px 14px; background: #fff; border: 1px solid #C6A664; word-break: keep-all; }
+.yp[hidden] { display: none; }
+.c2 .yp { margin: 0 11px 14px; } .c2.mini .yp { margin: 0 0 14px; }
+.yp-top { display: flex; align-items: center; gap: 10px; min-height: 52px; } .yp-t { flex: 0 1 auto; min-width: 0; font-family: 'MaruBuri', serif; font-size: 18px; font-weight: 600; color: #17201C; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .yp-k { flex: 1; font-size: 14px; color: #4C5650; white-space: nowrap; }
+.yp-video { position: relative; aspect-ratio: 16 / 9; background: #0F1A16; } .yp-video > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.yp-msg { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: #8A4A12; }
+html body .yp .yp-ctl button, html body .yp .yp-x { all: unset; box-sizing: border-box; cursor: pointer; width: 48px; height: 48px; display: grid; place-items: center; position: relative; color: #17201C; }
+html body .yp .yp-top .yp-x { margin: 0 -12px 0 auto; flex: none; }
+.yp-ctl { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 0 10px; }
+html body .yp .yp-ctl .yp-play { width: 60px; height: 60px; background: #0F1A16; color: #ECE6D9; } .yp-ctl small { position: absolute; font-size: 9.5px; font-weight: 700; line-height: 1; top: 50%; left: 50%; transform: translate(-50%, -42%); } .yp-ctl button:not(.yp-play) svg { width: 30px; height: 30px; stroke-width: 1.3; }
+.yp-row { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 8px; } .yp-row > span { font-size: 14px; color: #4C5650; }
+.yp-seg { display: flex; border: 1px solid #CFCDC6; } .yp-seg button + button { border-left: 1px solid #CFCDC6 !important; }
+html body .yp .yp-seg button { all: unset; box-sizing: border-box; cursor: pointer; flex: 1 1 0; min-width: 0; min-height: 44px; display: grid; place-items: center; text-align: center; font-size: 14px; color: #17201C; white-space: nowrap; }
+html body .yp .yp-seg button.on { background: #F3E9CF; font-weight: 700; }
+.yp-ab { margin: 8px 0 0 60px; font-size: 14px; line-height: 1.6; color: #4C5650; } .yp-ab b { color: #17201C; font-variant-numeric: tabular-nums; }
+html body .yp .yp-ab button { all: unset; cursor: pointer; padding: 6px 4px; color: #6E5A2E; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.yp-list { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid #EEEDEA; } .yp-list li { border-bottom: 1px solid #EEEDEA; }
+html body .yp .yp-list button { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; min-height: 48px; padding: 0 8px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; } .yp-list span { font-family: 'MaruBuri', serif; color: #9C7F45; font-size: 17px; } .yp-list b { font-weight: 400; font-size: 16px; color: #17201C; } .yp-list b small { font-size: 13px; color: #6E5A2E; } .yp-list em { font-style: normal; font-size: 13px; color: #6E5A2E; }
+html body .yp .yp-list button.on { background: #F3E9CF; } .yp-list .on b { font-weight: 700; }
+.yp-ext { display: grid; place-items: center; min-height: 44px; margin: 8px 0 -8px; font-size: 14px; color: #6E5A2E !important; text-underline-offset: 3px; }
+html body .yp button:focus-visible { outline: 2px solid #C6A664; outline-offset: 1px; }
+/* 송폼 구간 — 앱 모양에 맞춤 (라이브 악보 안에서는 예전 모양 그대로) */
+html body .yp .ytf { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid #EEEDEA; border-radius: 0; background: none; font-size: 14px; color: #17201C; }
+html body .yp .ytf-head b { font-size: 16px; } html body .yp .ytf-meta { font-size: 13px; opacity: 1; color: #5C6660; }
+html body .yp .ytf-b, html body .yp .ytf-pal .ytf-b { all: unset; box-sizing: border-box; cursor: pointer; min-height: 42px; min-width: 46px; padding: 0 13px; display: inline-grid; place-items: center; font-size: 14px; font-weight: 500; color: #17201C; background: #fff; border: 1px solid #CFCDC6 !important; }
+html body .yp .ytf-b.on { background: #F3E9CF; border-color: #C6A664 !important; font-weight: 700; } html body .yp .ytf-b.pri { background: #0F1A16; border-color: #0F1A16 !important; color: #ECE6D9; font-weight: 700; } html body .yp .ytf-b:disabled { opacity: .5; }
+html body .yp .ytf-bar { height: 14px; border-radius: 0; background: #EEEDEA; margin: 12px 0 2px; } html body .yp .ytf-seg { opacity: 1; background: #E4DCC6 !important; border-right: 2px solid #fff; } html body .yp .ytf-seg.k-c { background: #D3B87B !important; } html body .yp .ytf-seg.k-b { background: #B9C4BC !important; } html body .yp .ytf-seg.on { background: #0F1A16 !important; } html body .yp .ytf-now { background: #8A4A12; opacity: 1; }
+html body .yp .ytf-chips { gap: 8px; margin-top: 10px; }
+html body .yp .ytf-chip { all: unset; box-sizing: border-box; cursor: pointer; min-height: 46px; padding: 0 13px; display: inline-flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 700; color: #17201C; background: #fff; border: 1px solid #CFCDC6 !important; }
+html body .yp .ytf-chip small { font-size: 13px; font-weight: 400; opacity: 1; color: #5C6660; } html body .yp .ytf-chip.on { background: #0F1A16; border-color: #0F1A16 !important; color: #E2CC97; } html body .yp .ytf-chip.on small { color: #D9D2C3; } html body .yp .ytf-chip.sel { outline: 2px solid #C6A664; outline-offset: 1px; }
+html body .yp .ytf-pal, html body .yp .ytf-tools { gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #EEEDEA; } html body .yp .ytf-tools { padding-top: 0; border: 0; }
+html body .yp .ytf-own input { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 42px; padding: 0 12px; font-size: 16px; border: 1px solid #CFCDC6; background: #fff; }
+html body .yp .ytf-empty, html body .yp .ytf-help, html body .yp .ytf-msg { font-size: 14px; line-height: 1.6; opacity: 1; color: #4C5650; } html body .yp .ytf-msg.bad { color: #8A4A12; } html body .yp .ytf-msg.ok { color: #2F6B4F; }
+@media (max-width: 480px) { .c2:not(.mini) .yp { margin: 0 0 12px; border-left: 0; border-right: 0; } html body .yp .yp-seg button { font-size: 13.5px; } html body .yp .ytf-sp { flex: 1 0 100%; height: 2px; } html body .yp .ytf-head > .ytf-b { flex: 1 1 0; } }

@@ -4,7 +4,7 @@
  * ------------------------------------------------------------
  *  · 태그는 영상(유튜브 영상 ID)마다 팀에 하나 — 한 사람이 저장하면 팀 모두에게 보이고, 다음에 같은 곡(같은 영상)을 콘티에 넣어도 그대로 보입니다.
  *  · 보기: 칩을 누르면 그 부분부터 재생 · 지금 듣는 구간이 밝게 표시 · 「구간 반복」을 켜면 지금 구간만 반복
- *  · 편집(「✎ 태그 달기」): 들으면서 V1 · C · B … 를 누르면 지금 위치에 태그 → 칩을 골라 ◀ ▶ 0.5초씩 · 지금 위치로 · 삭제 → 「저장」
+ *  · 편집(「태그 달기」): 들으면서 V1 · C · B … 를 누르면 지금 위치에 태그 → 칩을 골라 ◀ ▶ 0.5초씩 · 지금 위치로 · 삭제 → 「저장」
  *  · 화면 · 저장 방식과 무관한 모듈: 플레이어(time · seek · play · duration)와 저장(load · save)을 받아서 씁니다
  *    (라이브 악보의 유튜브 창 public/worship/ytplayer.js · 허브의 「유튜브 이어 듣기」가 함께 씀)
  *  · 순수 함수(clean · sectionAt · fmt · kindOf)는 Node 시험에서도 씁니다.
@@ -128,8 +128,8 @@
       var tags = list(), metaTxt = st.by ? '팀 공유 · ' + esc(st.by) + (st.at ? ' · ' + new Date(st.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '') : (st.loaded ? '팀 공유' : '불러오는 중…');
       var h = '<div class="ytf-head"><b>송폼 구간</b><span class="ytf-meta">' + metaTxt + '</span><span class="ytf-sp"></span>';
       if (!st.edit) {
-        if (st.tags.length) h += '<button type="button" class="ytf-b' + (st.loop ? ' on' : '') + '" data-a="loop" aria-pressed="' + st.loop + '" title="지금 듣는 구간(다음 태그 전까지)만 반복">🔁 구간 반복</button>';
-        if (canEdit) h += '<button type="button" class="ytf-b" data-a="edit">✎ ' + (st.tags.length ? '태그 고치기' : '태그 달기') + '</button>';
+        if (st.tags.length) h += '<button type="button" class="ytf-b' + (st.loop ? ' on' : '') + '" data-a="loop" aria-pressed="' + st.loop + '" title="지금 듣는 구간(다음 태그 전까지)만 반복">구간 반복</button>';
+        if (canEdit) h += '<button type="button" class="ytf-b" data-a="edit">' + (st.tags.length ? '태그 고치기' : '태그 달기') + '</button>';
       } else {
         h += '<button type="button" class="ytf-b pri" data-a="save"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? '저장 중…' : '저장 (팀 공유)') + '</button><button type="button" class="ytf-b" data-a="cancel">취소</button>';
       }
@@ -139,7 +139,7 @@
           return '<button type="button" class="ytf-chip k-' + kindOf(x.k) + (i === st.cur ? ' on' : '') + (st.edit && i === st.sel ? ' sel' : '') + '" data-i="' + i + '" title="' + (st.edit ? '골라서 고치기 (그 위치로 이동)' : '여기부터 듣기') + '">' + esc(x.k) + ' <small>' + fmt(x.t) + '</small></button>';
         }).join('') + '</div>';
       } else if (st.loaded) {
-        h += '<p class="ytf-empty">' + (st.edit ? '영상을 들으면서 아래 V1 · C · B … 를 누르면 지금 위치에 태그가 붙어요.' : '아직 송폼 태그가 없어요.' + (canEdit ? ' 「✎ 태그 달기」를 누르고 들으면서 V · C · B 를 눌러 두면, 팀 모두가 언제든 그 부분부터 바로 들을 수 있어요.' : '')) + '</p>';
+        h += '<p class="ytf-empty">' + (st.edit ? '영상을 들으면서 아래 V1 · C · B … 를 누르면 지금 위치에 태그가 붙어요.' : '아직 송폼 태그가 없어요.' + (canEdit ? ' 「태그 달기」를 누르고 들으면서 V · C · B 를 눌러 두면, 팀 모두가 언제든 그 부분부터 바로 들을 수 있어요.' : '')) + '</p>';
       }
       if (st.edit) {
         h += '<div class="ytf-pal" role="group" aria-label="지금 위치에 태그 붙이기">' + (st.labels.length ? st.labels : LABELS).map(function (k) { return '<button type="button" class="ytf-b k-' + kindOf(k) + '" data-add="' + esc(k) + '">' + esc(k) + '</button>'; }).join('') +
@@ -221,7 +221,7 @@
       }
       if (b.hasAttribute('data-add')) { addTag(b.getAttribute('data-add')); return; }
       if (b.hasAttribute('data-n')) { nudge(+b.getAttribute('data-n')); return; }
-      if (a === 'loop') { st.loop = !st.loop; var tt = now(); st.loopI = st.loop ? Math.max(0, sectionAt(st.tags, tt == null ? 0 : tt)) : -1; if (st.loop && tt == null) seek(st.tags[0].t); say(st.loop ? '지금 구간만 반복해요 — 다른 칩을 누르면 그 구간을 반복' : ''); draw(); }
+      if (a === 'loop') { st.loop = !st.loop; var tt = now(); st.loopI = st.loop ? Math.max(0, sectionAt(st.tags, tt == null ? 0 : tt)) : -1; if (st.loop && tt == null) seek(st.tags[0].t); if (o.onLoop) { try { o.onLoop(st.loop); } catch (e) { /* 무시 */ } } say(st.loop ? '지금 구간만 반복해요 — 다른 칩을 누르면 그 구간을 반복' : ''); draw(); }
       else if (a === 'edit') startEdit();
       else if (a === 'cancel') { if (!same(st.draft, st.tags) && typeof confirm === 'function' && !confirm('고친 태그를 저장하지 않고 닫을까요?')) return; stopEdit(); say(''); }
       else if (a === 'save') save();
@@ -236,6 +236,7 @@
     return {
       setVid: function (vid, title, songForm) { if (songForm !== undefined) { st.labels = labelsFromForm(songForm); if (vid === st.vid && st.edit) draw(); } if (vid === st.vid) return; st.vid = vid || ''; st.title = title || ''; st.tags = []; st.by = ''; st.at = 0; st.loaded = false; st.edit = false; st.draft = null; st.sel = -1; st.loop = false; st.loopI = -1; st.cur = -1; say(''); draw(); load(); },
       refresh: load,
+      setLoop: function (on) { if (st.loop === !!on || st.edit) return; st.loop = !!on; st.loopI = on ? Math.max(0, sectionAt(st.tags, now() || 0)) : -1; say(''); draw(); },
       state: function () { return { vid: st.vid, tags: st.tags.slice(), edit: st.edit, draft: st.draft ? st.draft.slice() : null, by: st.by, at: st.at, loop: st.loop, cur: st.cur, loaded: st.loaded }; },
       destroy: function () { st.dead = true; clearInterval(st.timer); try { box.remove(); } catch (e) { /* 무시 */ } }
     };

@@ -43,7 +43,7 @@ function soonFirst(items) {
   var t = today();
   return items.slice().sort(function (a, b) { var x = a.date < t, y = b.date < t; return x !== y ? (x ? 1 : -1) : x ? (a.date < b.date ? 1 : -1) : (a.date < b.date ? -1 : 1); });
 }
-/** 서버에 닿지 못할 때 보여 줄 보관본. 날짜가 없는 주소(콘티 메뉴 · 금요 연습 메뉴 · 시작 화면)는 저장해 둔 다가오는 예배 → 마지막으로 본 화면 순서.
+/** 서버에 닿지 못할 때 보여 줄 보관본. 날짜가 없는 주소(콘티 메뉴 · 연습 메뉴 · 시작 화면)는 저장해 둔 다가오는 예배 → 마지막으로 본 화면 순서.
  *  날짜가 있는 주소는 바로 그 화면만 — 다른 날짜를 대신 보여 주면 헷갈리므로 없으면 null (저장해 둔 예배 목록이 나옴) */
 function offlineHit(cache, href) {
   var u = new URL(href), r = rel(u.pathname), team = u.searchParams.get('team'), key = pageKey(href);
@@ -86,7 +86,7 @@ function h(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (
 function offlinePage() {
   return saved().then(function (items) {
     var list = soonFirst(items).map(function (x) {
-      return '<li><b>' + h(x.label || x.date) + '</b><span><a class="p" href="' + h(x.live) + '">라이브 악보</a><a href="' + h(x.conti) + '">콘티</a>' + (x.prac ? '<a href="' + h(x.prac) + '">금요 연습</a>' : '') + '</span></li>';
+      return '<li><b>' + h(x.label || x.date) + '</b><span><a class="p" href="' + h(x.live) + '">라이브 악보</a><a href="' + h(x.conti) + '">콘티</a>' + (x.prac ? '<a href="' + h(x.prac) + '">연습</a>' : '') + '</span></li>';
     }).join('');
     return new Response(
       '<!doctype html><html lang="ko"><meta charset="utf-8"><title>인터넷 없음</title>' +

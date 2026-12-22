@@ -46,8 +46,6 @@ const pkgDrive = require('../lib/pkgDrive');
 const liveStore = require('../lib/liveStore');
 const ytForm = require('../lib/ytForm');
 const soundSetup = require('../lib/soundSetup');
-/* 유튜브 송폼 태그 화면 파일(public/worship/ytform.js)의 버전 — 이어 듣기 상자가 처음 열릴 때 불러옴 */
-const YTFORM_V = (() => { try { return String(Math.floor(require('fs').statSync(require('path').join(__dirname, '..', 'public', 'worship', 'ytform.js')).mtimeMs)); } catch (e) { return String(Date.now()); } })();
 const guestLink = require('../lib/guestLink');
 const guestDayLink = require('../lib/guestDayLink');
 const timeSettings = require('../lib/timeSettings');
@@ -564,8 +562,6 @@ function songSheetsHtml(s, sheets, editable, extra, opts) {
   return `<div class="ph-songsheets"><div class="cn-acts">${btn}${mine.length ? '' : addForm}${extra || ''}</div>${panel}</div>`;
 }
 
-/** 이 예배의 유튜브 이어 듣기 — 콘티 순서대로 곡마다 올린 링크를 이어서 재생하고(설교 후 찬양은 맨 뒤), 유튜브가 만들어 주는 임시 재생목록(watch_videos)으로도 열 수 있게
- *  (public/js/conti-tools.js 의 [data-cn-yplay] 가 플레이어를 붙임) */
 const YT_MARK = '<svg class="cn-ytmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="5.2" width="18.8" height="13.6" rx="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.2 9.4v5.2l4.6-2.6z" fill="currentColor"/></svg>';
 /** 그 콘티 곡들을 유튜브 재생목록 하나로 여는 주소 (유튜브가 만들어 주는 임시 재생목록 · 최대 50곡) — 링크 있는 곡이 없으면 '' */
 function ytOpenUrl(w) {
@@ -573,21 +569,15 @@ function ytOpenUrl(w) {
   [].concat(w.conti || [], w.final || [], w.closing || []).forEach((s) => { const id = youtube.idOf(s['유튜브']); if (id && !ids.includes(id)) ids.push(id); });
   return !ids.length ? '' : ids.length === 1 ? 'https://www.youtube.com/watch?v=' + ids[0] : 'https://www.youtube.com/watch_videos?video_ids=' + ids.slice(0, 50).join(',');
 }
-function ytPlayAllHtml(w, team, o = {}) {
-  const all = [].concat((w.conti || []).map((s, i) => ({ s, k: '콘티', n: i + 1 })), (w.final || []).map((s) => ({ s, k: '설교 후', n: 0 })), (w.closing || []).map((s) => ({ s, k: '폐회송', n: 0 })));
-  const items = [];
-  all.forEach((x) => { const id = youtube.idOf(x.s['유튜브']); if (id && !items.some((y) => y.id === id)) items.push({ id, t: String(x.s['제목'] || '').trim() || '제목 없음', k: x.k, n: x.n, f: String(x.s['송폼'] || '') }); });     // f — 송폼 태그 단추를 콘티 송폼에 적힌 것으로
-  if (!items.length) return '';
-  const missing = all.filter((x) => !youtube.idOf(x.s['유튜브'])).length;
-  const open = 'https://www.youtube.com/watch_videos?video_ids=' + items.slice(0, 50).map((x) => x.id).join(',');
-  return `<div class="cn-yplay" data-cn-yplay data-items="${esc(JSON.stringify(items))}" data-team="${esc(team || '')}" data-ytv="${esc(YTFORM_V)}">
-    <div class="cn-yplay-bar">
-      <button type="button" class="cn-ybig" data-cn-yplay-open aria-expanded="false">${YT_MARK}<span>유튜브 이어 듣기</span><small>${items.length}곡</small></button>
-      ${o.noOpen ? '' : `<a class="cn-ybig" href="${esc(open)}" target="_blank" rel="noopener" title="유튜브가 한 번에 재생목록으로 열어줘요 (유튜브 앱 · 화면을 꺼도 계속)">${YT_MARK}<span>유튜브에서 한 번에 열기</span></a>`}
-    </div>
-    ${missing ? `<p class="cn-ymiss">링크 없는 ${missing}곡은 빠져요</p>` : ''}
-    <div class="cn-yplayer" data-cn-yplayer hidden></div>
-  </div>`;
+/** 앱 안 연습 플레이어(public/js/ytprac.js)에 넘기는 한 곡 — 송폼(f)은 태그 단추를 그 곡 송폼에 적힌 것으로 만들 때 씀 */
+function ytItem(s, k, n) {
+  return { id: youtube.idOf(s['유튜브']), t: String(s['제목'] || '').trim() || '제목 없음', k, n: n || 0, f: String(s['송폼'] || ''), key: String(s['Key'] || '').replace(/\s*-+>\s*/g, '→').trim(), bpm: String(s['BPM'] || '').trim() };
+}
+/** 콘티 전체를 앱 안에서 이어 들으며 연습 — 더 보기의 단추 */
+function ytAllBtn(w, team) {
+  const seen = new Set();
+  const items = [].concat((w.conti || []).map((s, i) => ytItem(s, '콘티', i + 1)), (w.final || []).map((s) => ytItem(s, '설교 후')), (w.closing || []).map((s) => ytItem(s, '폐회송'))).filter((x) => x.id && !seen.has(x.id) && seen.add(x.id));
+  return items.length ? `<button type="button" class="cn-mini cn-ytall" data-yp-all="${esc(JSON.stringify(items))}" data-team="${esc(team)}" aria-expanded="false">${YT_MARK}<span>유튜브 연습 · 송폼 태그</span></button>` : '';
 }
 
 /** 카카오톡 콘티 요약 글 — 부를 이름(목회자 · 인도자는 "OOO 목사")으로 채운 한 예배 자료 (예배 콘티 · 연습 콘티 같이 씀) */
@@ -632,20 +622,19 @@ function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media, pd 
   const pkgBtn = has ? `<button type="button" class="cn-mini cn-pkgbtn" data-pkg-open data-href="${esc(pkgHref)}" data-title="${esc(scope.event && eventRow ? eventRow['이름'] : week.shortKo(date, true))} 인쇄용 PDF" title="표지 + 곡별 머리말 + 악보 · US Letter 흑백 인쇄용 PDF — 미리보고 다운로드">${ui.icon('download')} 인쇄용 PDF 패키지</button>` : '';
   const kakaoBtn = w.conti.length ? `<button type="button" class="cn-mini cn-kakaobtn" data-cn-kakao>${ui.icon('clipboard')} 카카오톡 콘티 요약 복사</button>` : '';
   const offBtn = `<button type="button" class="cn-mini cn-offbtn" data-cn-offopen data-team="${esc(team)}" data-date="${esc(date)}" data-event="${esc(scope.event)}" aria-expanded="false">${ui.icon('download')} 오프라인용 다운로드</button>`;
-  const yt = ytPlayAllHtml(w, team, { noOpen: !!stage });
   // 이 콘티 곡 전체를 유튜브(앱)에서 재생목록으로 — 화면을 꺼도 계속 들을 수 있음. 도구 줄에 따로 한 칸
   const ytUrl = ytOpenUrl(w);
   const ytOpenBtn = ytUrl ? `<a class="cn-mini cn-ytopen" href="${esc(ytUrl)}" target="_blank" rel="noopener" title="이 콘티 곡 전체를 유튜브 재생목록으로 열어요 (유튜브 앱 · 화면을 꺼도 계속)">${YT_MARK}<span>유튜브 재생목록</span></a>` : '';
   // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 콘티에서만 · 손님 링크 제외
   const mediaBtn = media && has && !scope.event ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 이 주일 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}"><button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
   if (stage) return `${quickHtml({ team, scope, date, eventRow, w, liveHref, pkgHref })}
-    <div class="c2-under"><!--v13-pline-->${offSaveHtml({ team, scope, date, pd })}<details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
+    <div class="c2-under"><!--v13-pline-->${offSaveHtml({ team, scope, date, pd })}<details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${ytAllBtn(w, team)}${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
     <div class="off-panel" data-off-panel hidden></div>
+    <div class="yp" data-yp-host hidden></div>
     <div class="cn-offpanel" data-cn-offpanel hidden></div>
     <p class="ph-msg cn-toolmsg" data-cn-toolmsg role="status"></p>`;
   return `<div class="ph-livebtns${stage ? '' : ' one'}">${liveBtn}${stageBtn}</div>
     <div class="cn-toolrow">${pkgBtn}${kakaoBtn}${offBtn}${mediaBtn}</div>
-    ${yt}
     <div class="cn-offpanel" data-cn-offpanel hidden></div>
     ${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}
     <p class="ph-msg cn-toolmsg" data-cn-toolmsg role="status"></p>`;
@@ -686,7 +675,7 @@ function songCard(s, o) {
   const title = String(s['제목'] || '').trim() || '(제목 없음)', keyT = String(s['Key'] || '').replace(/\s*-+>\s*/g, '→').trim(), bpm = String(s['BPM'] || '').trim();
   const mine = (sheets || []).filter((f) => f['곡ID'] === s['ID']);
   const yt = s['유튜브'] ? ytLinkOf(s['유튜브']) : '', vid = youtube.idOf(s['유튜브']);
-  const play = vid ? `<button type="button" class="c2-i c2-view" data-cn-playat="${esc(vid)}" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</button>`
+  const play = vid ? `<button type="button" class="c2-i c2-view" data-cn-playat="${esc(vid)}" data-team="${esc(s['팀ID'])}" data-yp-item="${esc(JSON.stringify(ytItem(s, isFinal ? '설교 후' : isClosing ? '폐회송' : '콘티', side ? 0 : index)))}" aria-expanded="false" aria-label="${esc(title)} 영상 보며 연습" title="영상 보며 연습">${IC2.play}</button>`
     : yt ? `<a class="c2-i c2-view" href="${esc(yt)}" target="_blank" rel="noopener" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</a>` : '';
   const sheetBtn = mine.length ? `<button type="button" class="c2-i c2-view" data-cn-svopen aria-expanded="false" aria-label="${esc(title)} 악보 보기" title="악보 보기${mine.length > 1 ? ` (${mine.length}개)` : ''}">${IC2.sheet}</button>` : '';
   const ed = editable && !mini ? `<button type="button" class="c2-i c2-ed" data-c2-pen aria-expanded="false" aria-label="${esc(title)} 고치기" title="곡 정보 고치기">${IC2.pen}</button>${side ? '' : `<button type="button" class="c2-i c2-ed c2-grip" data-cn-grip aria-label="끌어서 순서 바꾸기 (위·아래 방향키로도 옮겨요)" title="끌어서 순서 바꾸기">${IC2.grip}</button>`}` : '';
@@ -702,6 +691,7 @@ function songCard(s, o) {
       <span class="c2-acts">${play}${sheetBtn}${ed}</span>
       ${!mini && (s['비고'] || jump) ? `<div class="c2-n">${s['비고'] ? noteHtml(s['비고'], tagSet) : ''}${jump}</div>` : ''}
     </div>
+    ${vid ? '<div class="yp" data-yp-host hidden></div>' : ''}
     ${mini ? sheetPanelHtml(s, sheets, false) : sheetPanelHtml(s, sheets, editable)}
     ${rf.length ? `<details class="c2-ref"><summary>참고 음원 ${rf.length}개</summary>${songRefHtml(s, refs, false, back, true)}</details>` : ''}
     ${editable && !mini ? songEditHtml(s, { roster, byPos, back, isClosing, refs }) : ''}
@@ -1252,7 +1242,7 @@ router.get('/conti', requireTeam, async (req, res) => {
 
   // event= 쿼리가 있고 실제로 이 팀의 주일 외 찬양면 "행사 모드" — 같은 날짜라도 주일예배와 완전히 분리된
   // 콘티·편성·악보·녹음·댓글. 없거나 못 찾으면 보통 때처럼 날짜 모드.
-  // 연습이 있는 날에는 「콘티」 메뉴가 금요 연습부터 열림 (날짜를 골라 들어온 것이 아닐 때만)
+  // 연습이 있는 날에는 「콘티」 메뉴가 「연습」 부터 열림 (날짜를 골라 들어온 것이 아닐 때만)
   if (!req.query.date && !req.query.event && !guestAccess.isGuest(ctx.member)) {
     const t = week.todayStr();
     try { if ((await practiceView.groups(team, t, t)).some((g) => g.date === t && g.targets.length)) return spa.redirect(req, res, `/practice-conti?team=${encodeURIComponent(team)}&pd=${t}`); } catch (e) { /* 주일 콘티로 */ }

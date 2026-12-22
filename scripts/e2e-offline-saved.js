@@ -102,7 +102,7 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   r = await open('/conti?' + Q); ok(!r.err && /Way Maker/.test(r.text), '저장한 콘티', [r.err, r.text.slice(0, 80)]);
   ok(await r.p.evaluate(() => { const c = document.querySelector('.c2-live'); return !!c && getComputedStyle(c).backgroundColor === 'rgb(15, 26, 22)'; }), '모양(스타일)도 그대로'); if (SHOT) await r.p.screenshot({ path: path.join(SHOT, 'off4.png') });
   await r.p.click('.c2-live'); await sleep(500); ok(/\/conti\/practice/.test(r.p.url()) && await drawn(r.p), '콘티에서 라이브 악보를 눌러 악보가 그려짐', r.p.url()); await r.p.close();
-  r = await open('/practice-conti?team=' + TEAM); ok(!r.err && /Way Maker|저장해 둔/.test(r.text), '금요 연습', [r.err, r.text.slice(0, 80)]); await r.p.close();
+  r = await open('/practice-conti?team=' + TEAM); ok(!r.err && /Way Maker|저장해 둔/.test(r.text), '연습', [r.err, r.text.slice(0, 80)]); await r.p.close();
   r = await open('/conti?team=' + TEAM + '&date=' + plus(DATE, 70)); ok(!r.err && /저장해 둔/.test(r.text) && await r.p.locator('a[href*="' + DATE + '"]').count() > 0, '저장 안 한 화면 → 저장해 둔 예배 목록', [r.err, r.text.slice(0, 120)]); if (SHOT) await r.p.screenshot({ path: path.join(SHOT, 'off5.png') });
   if (!r.err && await r.p.locator('a[href*="/conti?"]').count()) { await r.p.locator('a[href*="/conti?"]').first().click(); await sleep(900); ok(/Way Maker/.test(await r.p.evaluate(() => document.body.innerText)), '목록에서 눌러 열림'); } await r.p.close();
   r = await open('/admin'); ok(!r.err && /저장해 둔/.test(r.text), '저장할 수 없는 화면(관리)도 브라우저 오류 대신 목록', [r.err, r.text.slice(0, 80)]); await r.p.close();
