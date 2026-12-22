@@ -765,6 +765,7 @@ async function historyFor(team, scope) {
   songs.forEach((r) => {
     if (r['팀ID'] !== team || r['구분'] === '폐회송' || !String(r['제목'] || '').trim()) return;
     if (inScope(r, scope)) { if (r['구분'] !== '결단') have.push(songNorm(r['제목'])); return; }
+    if (scope.date && String(r['날짜'] || '') > scope.date) return;                       // 「이전」 콘티만 — 미리 짜 둔 뒤 날짜는 뺌
     const k = keyOf(r);
     if (!days[k]) days[k] = { d: String(r['날짜'] || ''), e: r['행사ID'] ? (evName.get(r['행사ID']) || '주일 외 찬양') : '', m: [] };
     list.push({ id: r['ID'], t: String(r['제목']).trim(), n: songNorm(r['제목']), tm: String(r['팀'] || '').trim(), k: String(r['Key'] || '').trim(), b: String(r['BPM'] || '').trim(), f: kakaoLib.formText(r['송폼']) || '',
