@@ -116,10 +116,14 @@ const rt = realtime.attach(server, {
   auth: (token) => liveAuth.verify(token),
   loadAnno: (file, scope, team) => liveStore.readLayer(team, file, scope, '*'),
   saveAnno: (file, scope, items, by, team) => liveStore.writeLayer(team, file, scope, '*', items, by),
+  onAnnoSaved: (x) => pdfAuto.touchRoom(x.team, x.room),
 });
 app.set('rtFlush', () => rt.flushAll());                 // 인쇄용 PDF 에 필기를 넣기 전에 실시간 필기를 먼저 저장
 require('./lib/appRef').set(app);                       // 자동 메일에 악보 PDF 를 붙일 때 (lib/mediaMail.js · lib/practiceReminder.js)
 live.setRealtime(rt);
+// 악보 PDF 자동 저장 — 라이브 악보의 마지막 저장에서 2시간 뒤 한 번 (lib/pkgAutoHub.js)
+const pdfAuto = require('./lib/pkgAutoHub').create({ app, rt, conti });
+live.setPdfAuto(pdfAuto);
 conti.setLiveNotify(live.songsChanged);
 liveStore.loadAnnos().catch((e) => console.error('[찬양주석 불러오기 실패 — 필기를 열 때 다시 시도합니다]', e && e.message));
 
@@ -139,4 +143,4 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => { console.log(`찬양방송팀 허브 — http://localhost:${PORT}`); if (process.env.NODE_ENV !== 'test') { require('./lib/weeklyDefaults').start(); require('./lib/practiceReminder').start(); require('./lib/mediaMail').start(); require('./lib/calSync').start(); require('./lib/liveUsageStore').start(); require('./lib/visitLog').start(); } });
+server.listen(PORT, () => { console.log(`찬양방송팀 허브 — http://localhost:${PORT}`); if (process.env.NODE_ENV !== 'test') { require('./lib/weeklyDefaults').start(); require('./lib/practiceReminder').start(); require('./lib/mediaMail').start(); require('./lib/calSync').start(); require('./lib/liveUsageStore').start(); require('./lib/visitLog').start(); pdfAuto.start(); } });

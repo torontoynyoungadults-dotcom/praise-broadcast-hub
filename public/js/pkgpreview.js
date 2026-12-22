@@ -160,7 +160,8 @@
     $('[data-pkp="confirm"]').hidden = state.mode !== 'fresh';
     if (state.mode === 'saved') {
       var i = state.savedInfo || {};
-      e.innerHTML = '<b>확정된 PDF</b> · ' + esc(i.by || '') + ' · ' + esc(fmtAt(i.at)) + (i.stale ? '<span class="warn">확정 이후 콘티 · 악보 · 편성이 바뀌었어요. “수정하기”로 다시 만들어 확정해 주세요.</span>' : '<span>바로 다운로드돼요.</span>');
+      var au = i.by === '자동 저장';
+      e.innerHTML = '<b>' + (au ? '저장된 PDF' : '확정된 PDF') + '</b> · ' + esc(au ? '라이브 악보 수정까지 자동 반영' : i.by || '') + ' · ' + esc(fmtAt(i.at)) + (i.stale ? '<span class="warn">저장한 뒤 콘티 · 악보 · 편성이 바뀌었어요. 마지막으로 고친 지 2시간이 지나면 저절로 새로 저장돼요. 지금 바로 필요하면 “수정하기”로 다시 만들어 주세요.</span>' : '<span>바로 다운로드돼요.</span>');
       if (i.stale) e.classList.add('stale');
     } else if (state.mode === 'fresh') {
       e.innerHTML = '<span>미리보기예요. 확인한 뒤 <b>확정하기</b>를 누르면 다음부터는 만들지 않고 바로 다운로드돼요.</span>';

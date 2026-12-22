@@ -127,7 +127,7 @@ async function liveData(team, scope, extraId) {
     if (Object.keys(map).length) item.map = map;
     // 콘티 화면에서 이 곡에 붙여 올린 악보(쪽 범위 없이 파일 통째) — 라이브 악보가 곡에 바로 묶음.
     // 한 곡에 악보가 2개 이상이면 모두 그 곡의 악보로 이어서 넘김 (예전엔 둘째부터 「대체 악보」로 보고 건너뛰었음)
-    if (whole && rep['곡ID'] && orderById.has(rep['곡ID'])) item.song = orderById.get(rep['곡ID']);
+    if (whole && rep['곡ID'] && orderById.has(rep['곡ID'])) { item.song = orderById.get(rep['곡ID']); item.songId = rep['곡ID']; item.songT = titleById.get(rep['곡ID']) || ''; }      // 번호는 콘티 순서가 바뀌면 달라지므로 곡 ID · 제목도 함께
     list.push(item);
   });
   // 라이브러리에서 연 악보 — 이 예배에 걸려 있지 않은 악보(라이브러리에만 올린 것 · 다른 주의 것)도 맨 앞에 끼워 넣음
@@ -209,7 +209,7 @@ async function renderLive(req, res, o) {
     token: o.day ? liveAuth.mintDay(team, d.room, o.day.token) : (o.ro ? liveAuth.mintView(team, d.room) : liveAuth.mint(o.member, team, o.isAdmin)), room: d.room, me: o.day ? '객원' : (o.ro ? '방송팀' : String(o.member['이름'] || '')), ro: !!o.ro, guest: !!o.day,
     pastors: Array.from(new Set(Array.from(pastors).concat(lineup.filter((x) => honorific.isLeadPos(x.pos)).map((x) => x.name)))),       // 그날 인도자 자리에 선 사람은 객원이어도 "OOO 목사"
     lineup, lineupPos: lineupByPos(lineup), roomLabel: ev ? String(ev['이름'] || '') : week.labelKo(date),
-    sheets: d.sheets, songs: d.songs, recs: d.recs, start: d.sheets.some((s) => s.id === start) ? start : d.sheets[0].id, back,
+    sheets: d.sheets, songs: d.songs, recs: d.recs, start: d.sheets.some((s) => s.id === start) ? start : '', back,      // 악보를 콕 집어 연 게 아니면 비워 둠 → 화면이 1번 곡에 고른 악보로 엶
     startPage: d.sheets.some((s) => s.id === start) ? Math.max(1, Math.min(999, parseInt(req.query.page, 10) || 1)) : 1,   // 곡별로 나눈 악보 — 패키지의 그 곡 첫 페이지부터
   };
   const v = `?v=${LIVE_V}`;
@@ -244,6 +244,7 @@ ${early}<link rel="stylesheet" href="/worship/live-base.css${v}">
 <link rel="stylesheet" href="/worship/toolpop.css${v}">
 <link rel="stylesheet" href="/worship/live-ark.css${v}">
 <link rel="stylesheet" href="/worship/live-ark-hub.css${v}">
+<link rel="stylesheet" href="/worship/live-1222.css${v}">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" media="print" onload="this.media='all'">
 <style>
   html, body { min-height: 100%; }
@@ -280,6 +281,7 @@ ${o.ro ? '' : `<script>window.__RT_PRE__ = ${JSON.stringify({ token: boot.token,
 <script defer src="/worship/claude-ui.js${v}"></script>
 <script defer src="/worship/clickdock.js${v}"></script>
 <script defer src="/worship/liveusage.js${v}"></script>
+<script defer src="/worship/liveplus.js${v}"></script>
 <script defer src="/worship/liveark.js${v}"></script>
 <script defer src="/worship/practice.js${v}"></script>
 <script defer src="/js/offline.js${v}"></script>
@@ -772,7 +774,8 @@ const FNS = {
       const { before, after, scope } = r.song; delete r.song.before; delete r.song.after; delete r.song.scope;
       if (after['구분'] !== '폐회송') contiLog.log(contiLog.editEntries(u.team, u.name, scope, before, after, { data: { via: '라이브 악보' } })).catch(() => {});
     } catch (e) { console.error('[라이브 곡 정보 기록 실패]', e && e.message); }
-    if (rt) rt.broadcast(room, 'song', { kind: r.song.kind, seq: r.song.seq, patch: r.patch, by: u.name, cid: String(cid || '').slice(0, 40) }, u.team);
+    if (rt) rt.broadcast(room, 'song', { kind: r.song.kind, seq: r.song.seq, title: r.song.title, patch: r.patch, by: u.name, cid: String(cid || '').slice(0, 40) }, u.team);
+    pdfTouch(u.team, room);
     sheetHeaders.queue(u.team, liveStore.scopeOfRoom(room), songsChanged);   // BPM · 송폼이 바뀌면 머리말 악보도 뒤에서 새로 (끝나면 열린 화면에 알림)
     return { ok: true, song: r.song, patch: r.patch, by: u.name };
   },
@@ -936,13 +939,19 @@ router.post('/api/:fn', async (req, res) => {
   }
 });
 
+/** 악보 PDF 자동 저장 (lib/pkgAuto.js) — 라이브 악보 · 콘티가 저장될 때마다 그 콘티의 2시간 시계를 다시 0으로 */
+let pdfAuto = null;
+function pdfTouch(team, room) { try { if (pdfAuto && team && room) pdfAuto.touch(String(team).trim() + '|' + String(room).replace(/~.*$/, '')); } catch (e) { /* 덤 */ } }
+
 /** 예배콘티에서 곡을 저장 · 삭제하면 열려 있는 라이브 악보가 곡 목록을 다시 받도록 (church-app 의 songs:changed) */
 function songsChanged(team, scope, fn) {
+  pdfTouch(team, liveStore.roomOf(scope));
   try { if (rt) rt.broadcast(liveStore.roomOf(scope), 'songs:changed', { t: Date.now(), fn: fn || '' }, String(team || '').trim()); } catch (e) { /* 알림은 덤 */ }
 }
 
 module.exports = router;
 module.exports.setRealtime = setRealtime;
+module.exports.setPdfAuto = (a) => { pdfAuto = a; };
 module.exports.songsChanged = songsChanged;
 module.exports.FNS = FNS;
 module.exports.renderLive = renderLive;

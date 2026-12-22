@@ -387,19 +387,9 @@ html body .pv .ak-quick .ak-qkey { flex: 1.4; font-family: var(--ak-num); }
 html body .pv .ak-quick .yi { width: 18px; height: 18px; }
 html body .pv .ak-quick button[hidden] { display: none; }
 
-/* ---------- 예배 모드 (태블릿 세로 시안) — 위 막대는 짙은 한 줄: 닫기 · 곡 · 페이지 · 함께 · 키 ---------- */
-html body .pv.pv-worship:not(#_) header.pv-top, html body .pv.pv-worship:not(#_) .pv-top { background: #1F2A2C !important; border-bottom: 0 !important; }
-html body .pv.pv-worship:not(#_) .pv-top .pv-b, html body .pv.pv-worship:not(#_) .pv-top .pv-grp, html body .pv.pv-worship:not(#_) .pv-top .pv-chip:not(.online):not(.on) { background: rgba(255, 255, 255, .08) !important; border-color: rgba(255, 255, 255, .1) !important; color: #fff !important; }
-html body .pv.pv-worship:not(#_) .pv-top .pv-title.pv-songpill { background: transparent !important; }
-html body .pv.pv-worship:not(#_) .pv-top .pv-songpill .pv-sel, html body .pv.pv-worship:not(#_) .pv-top .pv-pg, html body .pv.pv-worship:not(#_) .pv-top .pv-kslbl { color: #fff !important; }
-html body .pv.pv-worship:not(#_) .pv-top .pv-songpill .pv-sheetwrap { border-left-color: rgba(255, 255, 255, .12) !important; }
+/* ---------- 예배 모드 — 위 막대는 평소와 같은 모양 (live-1222.css), 필요 없는 단추만 숨김 ---------- */
 html body .pv.pv-worship:not(#_) .pv-top .pv-msgbtn, html body .pv.pv-worship:not(#_) .pv-top .pv-metbtn, html body .pv.pv-worship:not(#_) .pv-top .pv-hx,
 html body .pv.pv-worship:not(#_) .pv-top .pv-panelbtn, html body .pv.pv-worship:not(#_) .pv-toolsbtn { display: none !important; }
-html body .pv.pv-worship:not(#_) .pv-top .pv-keyctl { border: 0 !important; background: none !important; }
-html body .pv.pv-worship:not(#_) .pv-top .pv-chip.pv-conn.online, html body .pv.pv-worship:not(#_) .pv-top .pv-chip.pv-follow.on { background: #E8F5EE !important; color: #1F7A4D !important; border-color: #E8F5EE !important; }
-html body .pv.pv-worship:not(#_) .pv-top .pv-wsbtn { background: var(--ak-go) !important; border-color: var(--ak-go) !important; color: #fff !important; }
-html body .pv.pv-worship:not(#_) .pv-stage { background: #E6EAE9; }
-html:not([data-theme="light"]) body .pv.pv-worship:not(#_) .pv-stage { background: var(--ak-stage); }
 
 /* ---------- 클릭 · BPM 독 (clickdock.js) — 시안: 가운데 짙은 알약 [− 72 + · 박 · ▶ 클릭 · ⚙] ---------- */
 html body .pv:not(#_) .cd { --cd-ink: #FFFFFF; --cd-sub: #B9C6C7; --cd-dim: #8FA0A2; --cd-edge: rgba(255, 255, 255, .0); --cd-ctl: rgba(255, 255, 255, .1); --cd-ctl-hov: rgba(255, 255, 255, .18);
@@ -719,7 +709,6 @@ html body .pv:not(#_):not(#__) .pv-top .pv-pager .pv-pg { grid-column: 2; grid-r
 html body .pv:not(#_):not(#__) .pv-top .pv-pager .ak-pos:empty { display: none; }
 html body .pv:not(#_):not(#__) .pv-top .pv-pager:has(.ak-pos:empty) { grid-template-rows: 36px; }
 html body .pv:not(#_):not(#__) .pv-top .pv-pager:has(.ak-pos:empty) .pv-pg { grid-row: 1; align-self: center; }
-html body .pv.pv-worship:not(#_):not(#__) .pv-top .pv-pager .ak-pos { color: rgba(255, 255, 255, .7); }
 /* 휴대폰 아래 막대: 곡 자리 두 줄 */
 html body .pv .ak-pbar .ak-ppg { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 html body .pv .ak-pbar .ak-ppg small { font-size: 10px; font-weight: 700; opacity: .75; white-space: nowrap; }

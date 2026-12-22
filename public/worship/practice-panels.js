@@ -40,7 +40,7 @@
     function metro() {
       if (M) return M;
       if (!root.YNMetro) return null;
-      var s = P.song(), bpm = s && +s.bpm >= 30 && +s.bpm <= 300 ? +s.bpm : undefined;
+      var s = P.song(), bpm = songBpm(s) || undefined;
       M = root.YNMetro.create({
         bpm: bpm,
         onBeat: function (e) { flash(e); quick.beat(e); minis.forEach(function (x) { x.beat(e); }); if (mUi) mUi.beat(e); },
@@ -488,7 +488,6 @@
       var fresh = !!(rt && rt.serverNow && st.t && Math.abs(rt.serverNow() - st.t) < 4000);
       if (st.cue && fresh) remoteCueFlash(String(st.cue), st.by);                         // V848 — 리드가 누른 콜아웃 (큐 보내기 설정과 상관없이)
       if (st.bpm >= 30 && fresh && prevLead && prevLead.bpm && prevLead.bpm !== st.bpm && st.by && rt && (st.by === rt.leader || st.by === rt.clicker) && !(rt.isLeader || rt.isClicker)) {  // V848 — 리드가 BPM 을 바꾸면 모두에게 숫자로
-        P.toast('♩ ' + (st.by ? st.by + ' — ' : '') + 'BPM ' + st.bpm, false, 1300);
         Array.prototype.forEach.call(P.el.querySelectorAll('.pv-form-bpm,.pv-lv-bpm b'), function (n) { n.classList.remove('pv-bpmchg'); void n.offsetWidth; n.classList.add('pv-bpmchg'); });
       }
       /* 리드의 BPM 을 내 클릭에 맞추는 것은 — 그 사람이 지금 페이지 · 클릭 컨트롤일 때만, 내가 컨트롤이 아닐 때만,
@@ -572,6 +571,19 @@
      * 클릭 조작 한 곳 — 화면 버튼 · 단축키 · 곡 BPM 이 모두 이리로 옵니다.
      *   kind: toggle · bpm(v) · sig(n,d) · mark(i) · tap
      */
+    /* 2026-12-22 — 사람이 BPM 을 바꾸면(버튼 · 숫자 · 탭) 잠깐 뒤 마지막 값 하나만 같이 보고 있는 모두에게 알림 (소리는 안 바뀜 — 받은 사람이 「나도 맞추기」를 눌러야 바뀜) */
+    var bn = { t: 0, was: 0 };
+    function bpmTell(was) {
+      if (!bn.was) bn.was = was; clearTimeout(bn.t);
+      bn.t = setTimeout(function () {
+        var was0 = bn.was, m = metro(), v = m ? Math.round(m.state().bpm) : 0, s = P.song(); bn.was = 0;
+        var rt = P.rt(); if (!v || v === was0 || !rt || !rt.online || (P.manual && P.manual()) || P.opts.readOnly) return;
+        rt.call('bpm:note', { bpm: v, was: was0, title: s ? s.title : '' }).catch(function () { /* 알림은 덤 */ });
+      }, 900);
+    }
+    P.bpmNow = function () { var m = metro(); return m ? Math.round(m.state().bpm) : 0; };
+    P.bpmSet = function (v) { return act('bpm', v, 'auto'); };
+    P.on('close', function () { clearTimeout(bn.t); });
     function act(kind, a, b2) {
       var m = metro(); if (!m) return { ok: false, error: '클릭 도구를 불러오지 못했습니다.' };
       var mode = ctl();
@@ -581,8 +593,8 @@
         if (mode === 'send') { sendState({ playing: !m.state().running, count: count }); return { ok: true, sent: true }; }
         var r = m.toggle(count); if (r && r.ok === false) return r;
       } else if (kind === 'bpm' || kind === 'tap') {
-        var v = kind === 'tap' ? m.tap() : a; res.bpm = v; if (!v) return { ok: true, tap: null };
-        m.setBpm(v); if (mode === 'send') sendSoon({});
+        var bw = Math.round(m.state().bpm), v = kind === 'tap' ? m.tap() : a; res.bpm = v; if (!v) return { ok: true, tap: null };
+        m.setBpm(v); if (b2 !== 'auto') bpmTell(bw); if (mode === 'send') sendSoon({});
       } else if (kind === 'sig') { m.setSig(a, b2); if (mode === 'send') sendSoon({ keep: false });
       } else if (kind === 'mark') { res.on = m.toggleMark(a); if (mode === 'send') sendState({ keep: true }); }
       else if (kind === 'marks') { m.setMarks(a); if (mode === 'send') sendState({ keep: true }); }
@@ -620,8 +632,15 @@
       if (on && rt && rt.online && rt.metro && ctl() !== 'send') { remoteSeq = -1; lastAnchor = 0; remoteMetro(rt.metro); }
       if (mUi) mUi.sync();
     });
+    /* 곡이 바뀔 때 쓸 BPM — 이 곡에 저장한 클릭 BPM 이 먼저, 없으면 곡 정보의 BPM (「100-180」 이면 100) */
+    function songBpm(s) {
+      if (!s) return 0;
+      var mc = null; try { mc = P.cfgGet('metro', String(s.title || '')); } catch (e) { mc = null; }
+      if (mc && mc.bpm >= 30 && mc.bpm <= 300) return Math.round(mc.bpm);
+      return P.bpmOf(s);
+    }
     P.on('song', function (s) {
-      var b = s && +s.bpm; if (!(M && b >= 30 && b <= 300)) return;
+      var b = songBpm(s); if (!(M && b)) return;
       var mode = ctl(); if (mode === 'locked') return;                     // 클릭 컨트롤의 BPM 을 따르는 중
       M.setBpm(b); if (mode === 'send') sendSoon({}); if (mUi) mUi.sync();
     });
@@ -804,7 +823,7 @@
       /* 곡 정보 고치기 — BPM · 송폼 · 유튜브 링크. 팀장 · 인도자는 팀 전체에 (실시간), "나만 보기" 이거나 팀원이면 나에게만 저장 */
       host.insertAdjacentHTML('beforeend', '<div class="pv-sec pv-songedit"><h4>곡 정보 고치기 <small>BPM · 송폼 · 유튜브</small></h4>' +
         '<label class="pv-fl2"><span>BPM</span><input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" maxlength="3" data-e="bpm" autocomplete="off" placeholder="예: 72"></label>' +
-        '<label class="pv-fl2"><span>송폼</span><input type="text" data-e="form" maxlength="120" autocomplete="off" placeholder="예: Int V1 C V2 C B C"></label><div data-role="formb"></div>' +
+        '<label class="pv-fl2"><span>송폼</span><input type="text" data-e="form" maxlength="300" autocomplete="off" placeholder="예: Int V1 C V2 C B C"></label><div data-role="formb"></div>' +
         '<label class="pv-fl2"><span>유튜브</span><input type="url" inputmode="url" data-e="link" autocomplete="off" placeholder="https://youtu.be/…"></label>' +
         '<div class="pv-row"><button type="button" class="pv-btn2 primary" data-a="saveinfo">저장</button></div><div class="pv-msg2" data-role="infomsg"></div><div class="pv-help" data-role="infowhere"></div></div>');
       var eBpm = host.querySelector('[data-e="bpm"]'), eForm = host.querySelector('[data-e="form"]'), eLink = host.querySelector('[data-e="link"]'), eMsg = host.querySelector('[data-role="infomsg"]'), eWhere = host.querySelector('[data-role="infowhere"]');
@@ -1114,7 +1133,7 @@
           if (mc.num && (mc.num !== st.num || mc.den !== st.den)) act('sig', mc.num, mc.den);
           if (Array.isArray(mc.marks) && mc.marks.length === m.state().num) act('marks', mc.marks);
           if (mc.count != null && mUi) { var cs = q('[data-o="count"]'); if (cs) cs.value = String(Math.min(2, mc.count)); }
-          if (!keepBpm && mc.bpm >= 30 && mc.bpm <= 300 && Math.round(m.state().bpm) !== mc.bpm) act('bpm', mc.bpm);
+          if (!keepBpm && mc.bpm >= 30 && mc.bpm <= 300 && Math.round(m.state().bpm) !== mc.bpm) act('bpm', mc.bpm, 'auto');
           if (mUi) { drawDots(m.state().num, m.state().marks); mUi.sync(); }
         } finally { applyingCfg = false; }
         return mc.bpm >= 30 && mc.bpm <= 300 ? true : 'nobpm';
@@ -1129,18 +1148,18 @@
         var got = applyMetroCfg(!!fromSync, keepBpm);
         if (got === true || (got && keepBpm)) { if (!keepBpm) say('저장된 클릭 설정(' + Math.round(m.state().bpm) + ' BPM · ' + m.state().num + '/' + m.state().den + ')을 적용했습니다.'); syncAllStrips(); return; }
         if (keepBpm) return;
-        var own = 0, base = Math.round(+x.bpm);
-        var v = own || (base >= 30 && base <= 300 ? base : 0);
+        var own = 0, base = P.bpmOf(x);
+        var v = own || base;
         if (!v) { say('이 곡에는 BPM 이 없습니다. 직접 입력하거나 탭 템포를 쓰세요.'); return; }
         if (ctl() === 'locked') { say(''); return; }                             // 클릭 컨트롤의 BPM 을 따르는 중
         if (fromSync && m.state().running) { say('곡 정보의 BPM 이 ' + v + ' 로 바뀌었습니다 — 멈추면 적용됩니다.'); pendingCfg = true; return; }
-        if (Math.round(m.state().bpm) !== v) { applyingCfg = true; try { act('bpm', v); } finally { applyingCfg = false; } }
+        if (Math.round(m.state().bpm) !== v) { applyingCfg = true; try { act('bpm', v, 'auto'); } finally { applyingCfg = false; } }
         say(own ? '이 곡에서 고친 BPM ' + v + ' 를 적용했습니다.' : '곡 정보의 BPM ' + v + ' 를 자동 적용했습니다. (바꾸려면 직접 고치세요)');
       }
       /* 팀이 바꾼 설정 · 곡 정보가 오면 (클릭이 멈춰 있을 때) 바로 적용 */
-      P.on('cfg', function (e) { if (e && e.remote && P.manual && P.manual()) return; if (e && (e.kind === 'all' || (e.kind === 'metro' && e.key === curSongKey))) applySongBpm(P.song(), !!e.remote, e.kind === 'all'); });   // V848 — 다른 설정이 새로 와도 지금 BPM 은 그대로
+      P.on('cfg', function (e) { if (e && e.remote && P.manual && P.manual()) return; if (e && (e.kind === 'all' || (e.kind === 'metro' && e.key === curSongKey))) applySongBpm(P.song(), !!e.remote, e.kind === 'all' && !(e.first && !m.state().running)); });   // 처음 열 때는 저장된 BPM 을 적용 (예전: 곡 정보 BPM 이 먼저 들어가고 저장값은 무시돼, 껐다 켜면 저장이 안 된 것처럼 보였음)   // V848 — 다른 설정이 새로 와도 지금 BPM 은 그대로
       P.on('songedit', function (s, remote) { if (remote && P.manual && P.manual()) return; if (s && String(s.title || '') === curSongKey) { bpmOver[curSongKey] = 0; applySongBpm(s, true); } });
-      P.on('song', applySongBpm); P.on('close', flushMetroSave);
+      P.on('song', function (x) { applySongBpm(x); }); P.on('close', flushMetroSave);   // 곡 번호(두 번째 인자)가 「팀 동기화」 로 잘못 읽혀, 두 번째 곡부터 클릭 중엔 BPM 이 안 바뀌던 문제
       try { applySongBpm(P.song()); } catch (e) {}                          // 탭을 처음 열 때 이미 정해진 곡에도 적용
       host.addEventListener('change', function (e) {
         var t = e.target, o = t.dataset && t.dataset.o; if (!o) return;

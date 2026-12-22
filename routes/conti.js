@@ -1834,23 +1834,54 @@ router.get('/conti/package/status', requireTeam, (req, res) => {
   res.json({ pct: Math.round(j.pct * 100), label: j.label, done: j.done, err: j.err });
 });
 
+/** 지금 상태의 지문 — PDF 를 만들지 않고 계산 (저장해 둔 PDF 와 비교) */
+async function sigNow({ team, eventRow, date, scope }, w) {
+  w = w || await loadWeek(team, scope);
+  const { byPos, infoMap } = await weekAssignments(team, scope);
+  const honor = (n, pos) => honorific.forPos(pos, n, honorific.isPastorRoles((infoMap[n] || {}).역할));       // 인도자 자리는 누구든 "OOO 목사"
+  const members = ALL_POSITIONS.map((k) => ({ pos: k, names: (byPos[k] || []).map((x) => honor(x.이름, k)) })).filter((m) => m.names.length);
+  const pinfo = await practiceInfo(team, scope, date);
+  const pr = pinfo.p && (pinfo.p.none || pinfo.p.date) ? pinfo.p : null;
+  const times = await timesFor(team, eventRow);
+  try { await liveStore.loadAnnos(); } catch (e) { /* 필기 없이 비교 */ }
+  return pkgSig({ w, members, pr: pr && { date: pr.date, note: pr.note, none: pr.none }, times, title: eventRow ? String(eventRow['이름'] || '') : '', date, team, scope });
+}
+/** 만든 PDF 한 벌을 '확정PDF' 로 저장 (이미 있으면 교체) */
+async function savePackage(team, scope, r, by) {
+  const link = await driveStore.uploadPrivate('인쇄용PDF', { originalname: `${r.name}.pdf`, mimetype: 'application/pdf', buffer: r.pdf });
+  const old = await savedRow(team, scope);
+  const row = { 'ID': 'P' + Date.now().toString(36), '팀ID': team, '날짜': scope.date, '행사ID': scope.event || '', '파일링크': link, '시그니처': r.sig, '확정자': by, '확정시각': new Date().toISOString(), '파일명': r.name };
+  if (old) { await sheetsDb.updateRow('확정PDF', old.__row, row); driveStore.removeByLink(old['파일링크']); } else await sheetsDb.appendRow('확정PDF', row);
+  return row;
+}
+/**
+ * 악보 PDF 자동 저장 (lib/pkgAutoHub.js 가 라이브 악보의 마지막 저장 2시간 뒤에 부름)
+ *  지난 예배 · 악보가 없는 콘티 · 저장해 둔 것과 똑같은 콘티는 건너뜀 → { saved, why }
+ */
+async function autoPackage(app, team, scope0) {
+  const eventRow = await specialServiceById(team, String(scope0.event || ''));
+  if (scope0.event && !eventRow) return { saved: false, why: '없는 예배' };
+  const date = eventRow ? eventRow['날짜'] : week.normalizeDate(scope0.date), scope = { event: eventRow ? eventRow['ID'] : '', date };
+  if (!date || date < week.todayStr()) return { saved: false, why: '지난 예배' };
+  try { const fl = app && app.get('rtFlush'); if (fl) fl(); } catch (e) { /* 저장된 것까지만 */ }
+  const w = await loadWeek(team, scope);
+  if (!w.sheets.some((f) => f['파일링크'])) return { saved: false, why: '악보 없음' };
+  const old = await savedRow(team, scope);
+  if (old && old['시그니처'] === await sigNow({ team, eventRow, date, scope }, w)) return { saved: false, why: '바뀐 것 없음' };
+  const r = await makePackage({ ctx: { current: team }, query: { date, event: scope.event }, body: {}, app: app || { get: () => null } }, () => {});
+  await savePackage(team, scope, r, '자동 저장');
+  let drive = false;                                                      // 구글 드라이브 폴더에 이미 올려 둔 콘티면 그 파일도 새것으로
+  try { drive = !!(await pkgDrive.upload(team, scope, r.name, r.pdf, { onlyExisting: true })); } catch (e) { if (!e.setup) console.error('[악보 PDF 자동 저장] 드라이브', e && e.message); }
+  return { saved: true, drive, name: r.name };
+}
 /** 확정해 둔 PDF 가 있는지 (+ 확정 이후 콘티 · 악보 · 편성이 바뀌었는지) */
 router.get('/conti/package/saved', requireTeam, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
-    const { team, eventRow, date, scope } = await pkgContext(req);
-    const row = await savedRow(team, scope);
+    const c = await pkgContext(req);
+    const row = await savedRow(c.team, c.scope);
     if (!row) return res.json({ saved: false });
-    const w = await loadWeek(team, scope);
-    const { byPos, infoMap } = await weekAssignments(team, scope);
-    const honor = (n, pos) => honorific.forPos(pos, n, honorific.isPastorRoles((infoMap[n] || {}).역할));       // 인도자 자리는 누구든 "OOO 목사"
-    const members = ALL_POSITIONS.map((k) => ({ pos: k, names: (byPos[k] || []).map((x) => honor(x.이름, k)) })).filter((m) => m.names.length);
-    const pinfo =await practiceInfo(team, scope, date);
-    const pr = pinfo.p && (pinfo.p.none || pinfo.p.date) ? pinfo.p : null;
-    const times = await timesFor(team, eventRow);
-    try { await liveStore.loadAnnos(); } catch (e) { /* 필기 없이 비교 */ }
-    const sig = pkgSig({ w, members, pr: pr && { date: pr.date, note: pr.note, none: pr.none }, times, title: eventRow ? String(eventRow['이름'] || '') : '', date, team, scope });
-    res.json({ saved: true, by: row['확정자'], at: row['확정시각'], stale: sig !== row['시그니처'] });
+    res.json({ saved: true, by: row['확정자'], at: row['확정시각'], auto: row['확정자'] === '자동 저장', stale: (await sigNow(c)) !== row['시그니처'] });
   } catch (e) { console.error('[확정 PDF 확인 실패]', e.message); res.json({ saved: false }); }
 });
 
@@ -1860,10 +1891,7 @@ router.post('/conti/package/confirm', requireTeam, async (req, res) => {
     const { team, scope } = await pkgContext(req);
     const j = pkgJobs.get(String((req.body || {}).job || ''));
     if (!j || j.team !== team || !j.result || j.result.date !== scope.date || (j.result.event || '') !== (scope.event || '')) return res.status(400).json({ ok: false, msg: '만든 PDF를 찾지 못했어요. 다시 만들어 주세요.' });
-    const link = await driveStore.uploadPrivate('인쇄용PDF', { originalname: `${j.result.name}.pdf`, mimetype: 'application/pdf', buffer: j.result.pdf });
-    const old = await savedRow(team, scope);
-    const row = { 'ID': 'P' + Date.now().toString(36), '팀ID': team, '날짜': scope.date, '행사ID': scope.event || '', '파일링크': link, '시그니처': j.result.sig, '확정자': req.ctx.member['이름'], '확정시각': new Date().toISOString(), '파일명': j.result.name };
-    if (old) { await sheetsDb.updateRow('확정PDF', old.__row, row); driveStore.removeByLink(old['파일링크']); } else await sheetsDb.appendRow('확정PDF', row);
+    const row = await savePackage(team, scope, j.result, req.ctx.member['이름']);
     res.json({ ok: true, by: row['확정자'], at: row['확정시각'] });
   } catch (e) { console.error('[PDF 확정 실패]', e && e.stack || e); res.status(500).json({ ok: false, msg: '확정하지 못했어요. 잠시 뒤 다시 해 주세요.' }); }
 });
@@ -3136,6 +3164,7 @@ router.post('/conti/history/reattach', requireTeam, async (req, res) => {
   } catch (e) { console.error('[지운 악보 되살리기 실패]', e && e.message); return done('되살리지 못했어요. 잠시 뒤 다시 해 주세요.'); }
 });
 
+router.autoPackage = autoPackage;                                                 // lib/pkgAutoHub.js
 router.buildPackageFor = buildPackageFor;                                         // lib/mediaMail.js · lib/practiceReminder.js 가 메일에 첨부할 PDF 를 만들 때
 module.exports = router;
 module.exports.setLiveNotify = setLiveNotify;

@@ -82,7 +82,7 @@ global.fetch = async (url, opt) => {
   await page.goto(BASE + '/conti?team=' + TEAM + '&date=' + DATE + '&start=1');               // 콘티 → 라이브 악보 순서로 방문 기록을 만듦
   await page.goto(URL0);
   ok(await page.waitForFunction(() => window.YNPractice && YNPractice.current() && YNPractice.current().perf().drawn, null, { timeout: 15000 }).then(() => true, () => false), '라이브 악보가 그려짐');
-  const lbl = () => page.evaluate(() => { const b = [...document.querySelectorAll('.pv-top .pv-kslbl')][0]; return b ? b.textContent : null; });
+  const lbl = () => page.evaluate(() => { const b = [...document.querySelectorAll('.pv-top .pv-kslbl')][0]; return b ? b.getAttribute('data-full') : null; });      // 2026-12-22 — 칸에는 짧게(Ab +1), 온전한 글은 data-full
 
   console.log('■ 위 막대 키 −1 / +1');
   ok(await page.evaluate(() => { const g = document.querySelector('.pv-top .pv-keyctl'); return !!g && g.offsetParent !== null; }), '위 막대에 키 단추가 보임');

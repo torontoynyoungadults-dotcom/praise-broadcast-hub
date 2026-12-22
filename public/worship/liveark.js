@@ -48,7 +48,7 @@
       if (st.chan && st.act) return st.chan + ' ' + st.act + ' 주세요.';
       return '';
     }
-    function setBadge() { if (badge) badge.textContent = st.unread ? String(Math.min(st.unread, 9)) : ''; }
+    function setBadge() { if (badge) badge.textContent = st.unread ? String(Math.min(st.unread, 9)) : ''; var mb = el.querySelector('.pv-morebtn'); if (mb) mb.classList.toggle('has-new', st.unread > 0); }      // 메시지 단추가 「⋯」 안에 있으므로 새 메시지는 「⋯」 에 점으로
     function load() {
       if (!P.opts.token || !P.opts.room) return Promise.resolve(null);
       return call(P, 'liveMsgList', [P.opts.token, P.opts.room]).then(function (r) { st.items = (r && r.items) || []; st.me = (r && r.me) || st.me; if (back) paint(); return r; }, function () { if (!st.items) st.items = []; if (back) paint(); });
@@ -278,11 +278,11 @@
       if (!el.classList.contains('pv-compact')) return;
       var pg = el.querySelector('.pv-pg'), pos = el.querySelector('.ak-pos'), pt = pos ? String(pos.textContent || '').split(' · ')[0] : '';
       bar.querySelector('.ak-ppg').innerHTML = (pt ? '<small>' + h(pt) + '</small>' : '') + h(pg ? pg.textContent.replace(/\s+/g, '') : '');
-      var m = metro(), bpm = m && m.bpm ? Math.round(m.bpm) : ((P.song && P.song() && +P.song().bpm) || 0), run = !!(m && m.running);
+      var m = metro(), bpm = m && m.bpm ? Math.round(m.bpm) : ((P.song && P.song() && (P.bpmOf ? P.bpmOf(P.song()) : +P.song().bpm)) || 0), run = !!(m && m.running);
       bar.querySelector('.ak-pbpm b').textContent = bpm || '–';
       var go = bar.querySelector('.ak-pgo'); go.classList.toggle('on', run); go.innerHTML = run ? '<i class="sq"></i>멈춤' : '<i class="tri"></i>클릭';
-      var kl = el.querySelector('.pv-keyctl .pv-kslbl'), kt = kl ? String(kl.textContent || '').replace(/^Key\s*/, '') : '';
-      bar.querySelector('.ak-pkey').textContent = kt || '–'; quick.querySelector('.ak-qkey').textContent = kl ? kl.textContent : 'Key';
+      var kl = el.querySelector('.pv-keyctl .pv-kslbl'), kf = kl ? (kl.getAttribute('data-full') || kl.textContent || '') : '', kt = String(kf).replace(/^Key\s*/, '');
+      bar.querySelector('.ak-pkey').textContent = kt || '–'; quick.querySelector('.ak-qkey').textContent = kf || 'Key';
       var c = el.querySelector('.pv-conn'); conn.className = 'pv-b ak-pconn ' + (c ? c.className.replace(/pv-chip|pv-conn/g, '') : ''); conn.title = c ? c.title : '';
       var yb = el.querySelector('.pv-ytbtn'); quick.querySelector('.ak-qyt').hidden = !yb || yb.style.display === 'none';
     }
@@ -337,7 +337,7 @@
     try { P.liveRec = out.rec = mountRec(P); } catch (e) { if (root.console) root.console.warn('[liveark rec]', e); }
     try { out.songPop = mountSongPop(P); } catch (e) { if (root.console) root.console.warn('[liveark song]', e); }
     try { out.phone = mountPhone(P); } catch (e) { if (root.console) root.console.warn('[liveark phone]', e); }
-    try { out.tools = mountToolsRow(P); } catch (e) { if (root.console) root.console.warn('[liveark tools]', e); }
+    if (!root.YNLivePlus) try { out.tools = mountToolsRow(P); } catch (e) { if (root.console) root.console.warn('[liveark tools]', e); }      // 2026-12-22 — 나만 보기 · 팀에 보이기는 도구 줄 맨 앞으로 (practice.js layerSeg)
     return out;
   }
 

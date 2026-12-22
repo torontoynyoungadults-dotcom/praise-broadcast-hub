@@ -127,7 +127,7 @@ global.fetch = async (url, opt) => {
   ok(await page.waitForFunction(() => { const b = document.querySelector('.pv-metbtn'); return b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true'; }, null, { timeout: 3000 }).then(() => true, () => false), '누르면 메트로놈 켜짐');
   await page.click('.pv-top .pv-metbtn');
   ok(await page.waitForFunction(() => !document.querySelector('.pv-metbtn').classList.contains('on'), null, { timeout: 3000 }).then(() => true, () => false), '다시 누르면 꺼짐');
-  ok(await page.evaluate(() => { const b = document.querySelector('.pv-msgbtn'); return !b || !!b.closest('.pv-top'); }), '방송팀 요청 단추는 위 막대에 그대로');
+  ok(await page.evaluate(() => { const b = document.querySelector('.pv-msgbtn'); return !!b && !!b.closest('.pv-morepop'); }), '메시지 보내기는 「⋯」 메뉴 안에');
 
   console.log('■ 올가미');
   const geo = await page.evaluate(() => { const cv = document.querySelector('.pv-anno'), c = cv.getBoundingClientRect(), s = document.querySelector('.pv-stage').getBoundingClientRect(); const x0 = Math.max(c.left, s.left, 0), y0 = Math.max(c.top, s.top, 0), x1 = Math.min(c.right, s.right, innerWidth), y1 = Math.min(c.bottom, s.bottom, innerHeight); return { c: { l: c.left, t: c.top, w: c.width, h: c.height }, cw: cv.clientWidth, ch: cv.clientHeight, v: { x0: (x0 - c.left) / c.width, y0: (y0 - c.top) / c.height, x1: (x1 - c.left) / c.width, y1: (y1 - c.top) / c.height } }; });

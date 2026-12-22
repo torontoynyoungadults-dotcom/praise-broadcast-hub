@@ -56,13 +56,41 @@
     var low = k.toLowerCase(); for (var key in CUE_MAP) if (key.toLowerCase() === low) return withBars(CUE_MAP[key], bars);
     return null;
   }
-  function normName(s) { return String(s || '').toLowerCase().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\s_\-\.\(\)\[\]·,]/g, ''); }
+  /* 2026-12 — 맥에서 올린 파일 이름은 한글이 풀어 쓴(NFD) 꼴이라 제목과 안 맞았음 → NFC 로 합치고, + ＋ & · 따옴표 같은 기호는 모두 뺌 */
+  /** "OOO 님이" — 찬양방송팀 허브는 목사님 호칭(YNHon)을 따름 */
+  function hon(n) { n = String(n || '팀'); try { if (root.YNHon && root.YNHon.say) return root.YNHon.say(n); } catch (e) { /* 아래 */ } return n + ' 님이'; }
+  function normName(s) { return (String(s || '').normalize ? String(s || '').normalize('NFC') : String(s || '')).toLowerCase().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[^0-9a-zÀ-ɏЀ-ӿ぀-ヿㄱ-ㆎ一-鿿가-힣]/g, ''); }
   /** 악보 파일 이름에서 어느 곡인지 짐작 (제목이 파일 이름에 들어 있으면) */
   function guessSong(name, songs) {
     var n = normName(name), best = -1, bl = 0, hit = [];
     (songs || []).forEach(function (s, i) { var t = normName(s.title); if (t.length >= 2 && n.indexOf(t) >= 0) { hit.push(t); if (t.length > bl) { best = i; bl = t.length; } } });
     var distinct = hit.filter(function (t, k) { return hit.indexOf(t) === k && !hit.some(function (o) { return o !== t && o.indexOf(t) >= 0; }); });      // 같은 곡이 콘티 · 결단에 두 번 있어도 한 곡으로      // v8.28 — 여러 곡 제목이 든 이름은 묶음 악보라 한 곡으로 짐작하지 않음
-    return distinct.length > 1 ? -1 : best;
+    if (distinct.length > 1) return -1;
+    if (best < 0) { var p = namePart(name, songs); if (p) best = p.i; }        // 2026-11 — 파일 이름이 곡 제목의 일부 (전심으로.jpg → 「전심으로 With All I Am」)
+    if (best < 0 && !hit.length) best = fuzzySong(n, songs, 4);               // 2026-12 — 「기쁘다 구주 + 참 반가운 신도여」 처럼 제목을 줄여 쓴 이름도
+    return best;
+  }
+  /** 2026-12 — 글자가 조금 다른 제목 찾기: 제목의 두 글자 묶음(기쁘 · 쁘다 · 다구 …)이 얼마나 들어 있나.
+   *  0.6 이상이고 두 번째 후보보다 확실히(0.2) 높을 때만 그 곡. 짧은 제목(minLen 글자 미만)은 빼고 */
+  function fuzzySong(n, songs, minLen) {
+    n = String(n || '').slice(0, 120); if (n.length < 3) return -1;
+    var sc = [], seen = {};
+    (songs || []).forEach(function (s, i) {
+      var t = normName(s.title).slice(0, 60); if (t.length < minLen || seen[t] != null) return; seen[t] = i;
+      var got = 0, all = 0, used = {};
+      for (var a = 0; a + 1 < t.length; a++) { var bg = t.substr(a, 2); if (used[bg]) continue; used[bg] = 1; all++; if (n.indexOf(bg) >= 0) got++; }
+      if (all) sc.push({ i: i, v: got / all });
+    });
+    sc.sort(function (x, y) { return y.v - x.v; });
+    return sc.length && sc[0].v >= 0.6 && (sc.length < 2 || sc[0].v - sc[1].v >= 0.2) ? sc[0].i : -1;
+  }
+  /** 파일 이름(번호 뗀)이 곡 제목 안에 들어 있으면 { i: 곡 번호, at: 제목 안의 위치 } — 한 곡만 맞을 때만 */
+  function namePart(name, songs) {
+    var raw = (String(name || '').normalize ? String(name || '').normalize('NFC') : String(name || '')).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\s_\-.]*\(?\s*(?:p|pg|page|part)?\s*\d{1,2}\s*\)?$/i, '');
+    var n = normName(raw); if (n.length < 3) return null;
+    var hit = null, cnt = 0, seen = {};
+    (songs || []).forEach(function (s, i) { var t = normName(s.title); if (seen[t]) return; seen[t] = 1; var at = t.indexOf(n); if (t.length > n.length && at >= 0) { cnt++; if (!hit) hit = { i: i, at: at }; } });
+    return cnt === 1 ? hit : null;
   }
 
   var TOOLS = [
@@ -173,6 +201,7 @@
 
   function open(opts) {
     opts = opts || {};
+    var HUB = !!opts.legacySplit;                                        // 찬양방송팀 허브 (praise-broadcast-hub) — 이 파일은 두 앱이 똑같이 씁니다
     if (current) { try { current.close(); } catch (e) {} }
     if (!doc || !doc.body) return null;
     var sheets = (opts.sheets || []).filter(function (s) { return s && s.id; });
@@ -191,8 +220,9 @@
       return {
         sheets: list || sheets, songs: songs, ord: ordOf,
         nameSong: function (f) { return guessSong(f.name, songs); },
+        fileSong: function (f) { return fileSongIdx(f); },   // 2026-12 — 콘티 화면에서 곡에 붙여 올린 악보 (서버가 알려 줌 · 찬양방송팀 허브)
+        namePos: function (f, i) { var p = namePart(f.name, songs); return p && p.i === i ? p.at : -1; },      // 2026-11 — 「곡A + 곡B」 처럼 한 곡에 든 여러 곡의 악보 (제목 안 위치 순서)
         mineSong: function (f) { return sheetSongIdx(f); },             // 2026-11 — 나만 보는 악보를 붙여 둔 콘티 곡
-        fileSong: function (f) { return f && typeof f.song === 'number' ? f.song : -1; },   // 2026-12 — 콘티 화면에서 곡에 붙여 올린 악보 (서버가 알려 줌)
         sheetOut: function (f) { var v = typeof S !== 'undefined' && S && S.cfg ? cfgGet('sheetsong', f.id) : null; return !!(v && v.out); },
         pinned: function (i) {                                         // 이 곡에 고른 악보 { id, page } — 설정(팀 · 나만)에서
           var s = songs[i]; if (!s || typeof S === 'undefined' || !S || !S.cfg) return null;
@@ -213,6 +243,37 @@
           return best;
         }
       };
+    }
+    /** 2026-12-22 — 콘티 화면에서 곡에 붙여 올린 악보의 곡 번호. 서버가 준 "번호"는 콘티 순서가 바뀌면 다른 곡을 가리키므로 곡 ID → 제목 → 번호 순으로 찾음 */
+    function fileSongIdx(f) {
+      if (!f || f.mine) return -1;
+      var i;
+      if (f.songId) { for (i = 0; i < songs.length; i++) if (songs[i].id && songs[i].id === f.songId) return i; }
+      if (f.songT) return idxOfTitle(f.songT, f.song);
+      return typeof f.song === 'number' && songs[f.song] ? f.song : -1;
+    }
+    /** 제목으로 곡 번호 찾기 — 같은 제목이 두 번(콘티 · 결단) 있으면 hint 번호를 먼저 */
+    function idxOfTitle(t, hint) {
+      t = normName(t); if (!t) return -1;
+      if (hint != null && songs[hint] && normName(songs[hint].title) === t) return +hint;
+      for (var i = 0; i < songs.length; i++) if (normName(songs[i].title) === t) return i;
+      return -1;
+    }
+    /** 페이지 ↔ 곡 연결 { 페이지: 곡 번호, t: { 페이지: 곡 제목 } } → { 페이지: 지금 콘티의 곡 번호 }.
+     *  번호만 저장하던 때에는 콘티 순서를 바꾸거나 곡을 끼워 넣으면 악보가 엉뚱한 곡에 붙었음 → 제목을 함께 저장하고 제목으로 되찾음 */
+    function mapIn(v) {
+      var out = {}, t = (v && v.t) || {};
+      Object.keys(v || {}).forEach(function (k) {
+        if (!(+k >= 1)) return;
+        var i = t[k] ? idxOfTitle(t[k], v[k]) : +v[k];
+        if (i >= 0 && i < Math.max(songs.length, 1)) out[k] = i;
+      });
+      return out;
+    }
+    function mapOut(man) {
+      var out = {}, t = {}, n = 0;
+      Object.keys(man || {}).forEach(function (k) { if (!(+k >= 1)) return; out[k] = man[k]; n++; if (songs[man[k]]) t[k] = songs[man[k]].title; });
+      if (!n) return null; out.t = t; return out;
     }
     /** 2026-11 — 악보 → 콘티 곡 연결 (설정 'sheetsong' { t } · { out }). 곡 번호 | -1 */
     function sheetSongIdx(f) {
@@ -239,7 +300,7 @@
       list.forEach(ordOf);                                               // 올린 순서를 처음 본 순서로 기억 (같은 조건일 때 앞에 올린 악보가 기본)
       var an = pickAnalyze(list);
       var keyed = list.map(function (f, i) { return { f: f, i: i, r: contiRank(f, an), c: f.mine ? 2 : an && an.rank[f.id] != null ? 0 : 1 }; });      // c: 0 = 곡이 쓰는 팀 악보 · 1 = 대체 · 2 = 곡에 붙인 내 악보          // c: 0 = 곡이 쓰는 악보 · 1 = 그 밖(대체 악보 · 곡에 안 묶인 악보)
-      keyed.sort(function (a, b) { var ar = a.r < 0 ? (a.f.mine ? 2e6 : 1e6) : a.r, br = b.r < 0 ? (b.f.mine ? 2e6 : 1e6) : b.r; return ar - br || a.c - b.c || a.i - b.i; });      // 같은 곡 자리에서는 쓰는 악보가 먼저 (처음 열 때 고른 악보가 열리도록)      // v9.6 — 나만 보는 악보는 맨 뒤
+      keyed.sort(function (a, b) { var ar = a.r < 0 ? (a.f.mine ? 2e6 : 1e6) : a.r, br = b.r < 0 ? (b.f.mine ? 2e6 : 1e6) : b.r; return ar - br || a.c - b.c || ((an && an.pos && an.pos[a.f.id]) || 0) - ((an && an.pos && an.pos[b.f.id]) || 0) || a.i - b.i; });      // 2026-11 — 한 곡에 악보 여러 개면 정한 순서대로      // 같은 곡 자리에서는 쓰는 악보가 먼저 (처음 열 때 고른 악보가 열리도록)      // v9.6 — 나만 보는 악보는 맨 뒤
       keyed.forEach(function (k) { if (k.r >= 0) k.f.label = (k.r + 1) + '. ' + (k.f.name || '악보'); else delete k.f.label; });
       return keyed.map(function (k) { return k.f; });
     }
@@ -266,6 +327,7 @@
       }
     }
     S.sheetIdx = startIdx;
+    var P0 = {};                                                          // 닫을 때 떼어 낼 것들
 
     /* ------------------------------------------------------------ 화면 뼈대 */
     var el = doc.createElement('div');
@@ -285,11 +347,13 @@
         /* 2026-11 Ark — 찬양팀 · 방송팀에 짧은 메시지 (모니터 요청 · 자주 쓰는 말) — livemsg.js 가 창을 엽니다 */
         /* 2026-11 Ark — GoodNotes 처럼: 위 막대 「도구」 단추로 필기 도구 줄을 위 막대 바로 아래에 열고 닫음 (떠 있는 「도구 열기」 알약 대신) */
         '<button type="button" class="pv-b pv-penbtn" data-a="pentools" aria-pressed="false" aria-label="필기 도구 열기" title="필기 도구 열기 / 닫기">' + I('pen') + '</button>' +
-        '<button type="button" class="pv-b pv-msgbtn" data-a="msg" aria-haspopup="dialog" aria-label="찬양팀에 메시지 보내기" title="메시지 보내기 — 모니터 요청 · 자주 쓰는 말">' + I('msg') + '<span class="pv-msgn" aria-hidden="true"></span></button>' +
+        /* 2026-12-22 — 송폼 보기 · 바로 고치기 (메시지 보내기는 「⋯」 안으로) */
+        (songs.length ? '<button type="button" class="pv-b pv-formbtn" data-a="formedit" aria-haspopup="dialog" aria-label="송폼 보기 · 고치기" title="송폼 — 보고 바로 고치기 (콘티에도 반영)">' + I('form') + '</button>' : '') +
         '<button type="button" class="pv-b pv-wsbtn" data-a="ws-off" hidden aria-label="예배 모드 켜짐 — 두 번 눌러 끄기" title="예배 모드 — 두 번 누르면 꺼집니다">' + I('lock') + '<span class="pv-tx"> 예배 모드</span></button>' +
         '<button type="button" class="pv-b pv-metbtn" style="display:none" aria-pressed="false" aria-label="클릭 켜기" title="클릭 켜기 / 끄기 (Space)">' + I('metronome') + '<span class="pv-metbpm"></span></button>' +
         '<div class="pv-grp pv-keyctl" role="group" aria-label="키 바꾸기 — 악보 코드를 반음씩 옮김"><button type="button" class="pv-b pv-ksbtn" data-a="ks-down" title="키 반음 내리기 (코드 −1)" aria-label="키 반음 내리기">−</button><button type="button" class="pv-b pv-kslbl" data-a="ks-reset" title="지금 키 — 두 번 누르면 원래 키로" aria-label="지금 키">Key</button><button type="button" class="pv-b pv-ksbtn" data-a="ks-up" title="키 반음 올리기 (코드 +1)" aria-label="키 반음 올리기">+</button><button type="button" class="pv-b pv-kssave" data-a="ks-save" hidden title="이 키를 팀 모두의 악보에 저장" aria-label="바꾼 키를 팀에 저장">저장</button></div>' +
         '<div class="pv-grp pv-hx"><button type="button" class="pv-b pv-ytbtn" style="display:none" title="이 곡의 유튜브 참고 영상 (앱 안에서 재생)" aria-label="유튜브 참고 영상 재생">' + (I('ytv') || YT_ICON) + '<span class="pv-mt">YouTube 참고 영상</span></button><button type="button" class="pv-b pv-refbtn" style="display:none" title="이 곡의 참고 음원 — 지금 악보 키로 바꿔 재생" aria-label="참고 음원 재생 (지금 키로)">' + I('headphones') + '<span class="pv-mt">참고 음원</span></button>' +
+          '<button type="button" class="pv-b pv-recbtn" data-a="rec" aria-haspopup="dialog" aria-pressed="false" aria-label="레코딩 — 연습 녹음 듣기" title="레코딩 — 연습 · 예배 녹음 듣기">' + I('rec') + '<span class="pv-mt">레코딩 (연습 녹음)</span></button>' +
           '<button type="button" class="pv-b pv-spreadtop" data-a="spread" aria-pressed="false" aria-label="두 페이지 나란히 보기" title="두 페이지 나란히 보기">' + I('spread') + '</button>' +      // 2026-11 — 두 페이지 보기를 위 막대에 바로
           '<button class="pv-b pv-fsbtn" data-a="fs" title="전체 화면 (악보만 크게)" aria-pressed="false" aria-label="전체 화면">' + I('fullscreen') + '<span class="pv-mt">전체 화면</span></button></div>' +
         '<button class="pv-b pv-panelbtn" data-a="panel" title="패널 열기/닫기" aria-label="패널 열기/닫기">' + I('panel') + '</button>' +
@@ -299,16 +363,20 @@
       '<div class="pv-morepop" role="group" aria-label="더 보기">' +
         /* 2026-11 Ark — 자주 쓰는 일곱 가지를 맨 위 목록으로 (나머지 · 보기 · 떠 있는 창은 아래 「더 보기」) */
         '<div class="ak-mlist" role="group" aria-label="자주 쓰는 메뉴">' +
+          (songs.length ? '<button type="button" class="ak-mi lp-mform" data-a="formedit">' + I('form') + '송폼 보기 · 고치기</button>' : '') +
           '<button type="button" class="ak-mi" data-a="ak-ws">' + I('fullscreen') + '예배 모드<small>전체 화면</small></button>' +
           '<button type="button" class="ak-mi" data-a="ak-click">' + I('gear') + '클릭 · BPM 컨트롤<small>이 기기</small></button>' +
           '<button type="button" class="ak-mi" data-a="pdf">' + I('download') + '필기 포함 PDF</button>' +
-          '<button type="button" class="ak-mi" data-a="ak-rec">' + I('rec') + '연습 녹음</button>' +
-          '<button type="button" class="ak-mi" data-a="ak-usage" hidden>' + I('chart') + '라이브 악보 사용 기록<small>팀원 모두</small></button>' +
+          '<button type="button" class="ak-mi" data-a="ak-rec">' + I('mic') + '이 기기로 녹음하기</button>' +
+          '<button type="button" class="ak-mi pv-msgbtn" data-a="msg" aria-haspopup="dialog" aria-label="찬양팀에 메시지 보내기">' + I('msg') + '메시지 보내기<span class="pv-msgn" aria-hidden="true"></span><small>모니터 요청</small></button>' +
+          '<button type="button" class="ak-mi" data-a="ak-usage" hidden>' + I('chart') + '라이브 악보 사용 기록<small>' + (HUB ? '팀원 모두' : '관리자') + '</small></button>' +
         '</div>' +
         '<div class="ak-msub">보기 · 더 보기</div>' +
         '<div class="pv-mp-view"></div>' +
         '<div class="pv-grp pv-seg pv-layoutseg" role="group" aria-label="화면 배치"><button data-layout="tablet" title="태블릿 화면" aria-label="태블릿 화면">' + I('tablet') + '<span class="pv-tx"> 태블릿</span></button><button data-layout="computer" title="컴퓨터 화면" aria-label="컴퓨터 화면">' + I('laptop') + '<span class="pv-tx"> 컴퓨터</span></button></div>' +
         '<div class="pv-acts" role="group" aria-label="더 보기 동작">' +
+          (songs.length ? '<button class="pv-b pv-conly" data-a="formedit" aria-label="송폼 보기 · 고치기">' + I('form') + '<span class="pv-mt">송폼 보기 · 고치기</span></button>' : '') +
+          '<button class="pv-b pv-conly" data-a="msg" aria-label="메시지 보내기">' + I('msg') + '<span class="pv-mt">메시지 보내기</span></button>' +
           (opts.canEdit && opts.onSheetEdit ? '<button class="pv-b pv-editsheet" data-a="editsheet" title="이 악보 편집 — 위쪽 머리말 자르기 · 페이지 삭제" aria-label="이 악보 편집">' + I('scissors') + '<span class="pv-mt">악보 편집 (자르기 · 페이지 삭제)</span></button>' : '') +
           (opts.canEdit && opts.sheetFix ? '<button class="pv-b pv-fixsheet" data-a="fixsheet" title="사진 · 스캔 악보를 선명하게 (컴퓨터 · iPad Pro 에서, 예배 전에 미리)" aria-label="악보 화질 보정">' + I('wand') + '<span class="pv-mt">악보 화질 보정</span></button>' : '') +
           '<button class="pv-b pv-prepbtn" data-a="prep" title="예배 전에 오늘 콘티 전체를 미리 받아 두고, 키를 바꾼 곡 · 카포 곡의 코드를 미리 읽어 둡니다 (예배 중엔 무거운 작업 없음)" aria-label="예배 전 전체 준비">' + I('prep') + '<span class="pv-mt">예배 전 전체 준비</span></button>' +
@@ -366,7 +434,7 @@
         var pin = cfgGet('songsheet', songs[cs].title), mineL = (an.mine || [])[cs] || [];
         body += '<optgroup label="' + h((cs + 1) + '. ' + songs[cs].title + ' 의 악보') + '">' + g.cands.map(function (c) {
           inSong[c.idx] = 1; var chosen = g.chosen && g.chosen.idx === c.idx;
-          return '<option value="' + c.idx + '">' + (chosen ? (pin && pin.id === sheets[c.idx].id ? '✓ ' : '자동 · ') : '') + nm(sheets[c.idx]) + (c.page > 1 ? ' · ' + c.page + '쪽~' : '') + '</option>';
+          return '<option value="' + c.idx + '">' + (chosen ? (pin && pin.id === sheets[c.idx].id ? '✓ ' : '자동 · ') : '') + nm(sheets[c.idx]) + (c.page > 1 ? ' · ' + c.page + '페이지~' : '') + '</option>';
         }).join('') + mineL.map(function (m) { inSong[m.idx] = 1; return '<option value="' + m.idx + '">🔒 ' + nm(sheets[m.idx]) + ' (나만)</option>'; }).join('') +
           (g.cands.length || mineL.length ? '' : '<option value="__none" disabled>이 곡에 붙은 악보가 없어요</option>') + '</optgroup>';
         var outs = [], rest = [];
@@ -598,6 +666,7 @@
     var toolsBtn = $('.pv-toolsbtn');
     /* 2026-11 Ark — 도구 줄 높이만큼 악보 칸을 아래로 (--ak-trh) — 줄이 접히거나 글꼴 줄이 생겨도 따라감 */
     function trhSync() {
+      el.classList.toggle('lt-2', (toolsEl.clientWidth || el.clientWidth || 0) < 1130);          // 좁으면 도구 줄을 두 줄로 (둘째 줄 = 지금 도구에 필요한 것) — 도구를 바꿔도 높이는 그대로라 악보가 움직이지 않음
       if (S.dead) return; var on = !el.classList.contains('pv-toolshide') && !S.fs, hgt = on ? Math.round(toolsEl.getBoundingClientRect().height) : 0;
       var cur = el.style.getPropertyValue('--ak-trh'); if (cur !== hgt + 'px') { el.style.setProperty('--ak-trh', hgt + 'px'); if (typeof renderSoon === 'function') renderSoon(60); }
     }
@@ -774,6 +843,9 @@
        왼쪽 = 지금 페이지 (필기 · 실시간 동기화는 이 페이지에만 — 기존 그대로). 오른쪽 = 다음 페이지 (보기 전용, 눌러서 왼쪽으로 가져오면 필기 가능). */
     var box2 = $('.pv-pagebox2'), pdf2 = $('.pv-pdf2'), spreadBtn = $('.pv-spreadbtn');
     var anno2 = $('.pv-anno2');
+    /* 2026-12-22 — 두 페이지 보기의 오른쪽 페이지에서는 형광펜이 악보 글자를 덮어 흐리게 보였음 → 왼쪽과 똑같이 곱하기(multiply) 층을 따로 둠 */
+    var hl2 = doc.createElement('canvas'); hl2.className = 'pv-hl2'; hl2.setAttribute('aria-hidden', 'true'); hl2.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;mix-blend-mode:multiply;display:none';
+    if (anno2 && anno2.parentNode) anno2.parentNode.insertBefore(hl2, anno2);
     /* 두 쪽 보기 — 오른쪽 페이지 위에도 필기(송폼 라벨 · 펜 · 글자 …)를 보기 전용으로 얹습니다.
        같은 악보 파일이면 지금 불러온 필기에서, 다음 악보 파일이면 그 파일의 필기를 한 번 받아 둡니다 (기기 저장분 → 서버, 1분 동안 다시 묻지 않음) */
     S.right = null; S.rAnno = {};
@@ -795,15 +867,23 @@
     }
     function paintRightAnno() {
       var R = S.right;
-      if (!anno2 || !R || !spreadOn() || box2.style.display === 'none') { if (anno2 && anno2.width) { anno2.width = anno2.height = 0; } return; }
+      if (!anno2 || !R || !spreadOn() || box2.style.display === 'none') { if (anno2 && anno2.width) { anno2.width = anno2.height = 0; } if (hl2.width) { hl2.width = hl2.height = 0; hl2.style.display = 'none'; } return; }
       var W = Math.round(R.w * R.dpr), H = Math.round(R.h * R.dpr);
       anno2.style.width = R.w + 'px'; anno2.style.height = R.h + 'px';
       if (anno2.width !== W || anno2.height !== H) { anno2.width = W; anno2.height = H; }
       var c = anno2.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
       try {
-        if (R.fid === fileId()) { an.drawPage(c, W, H, R.p); return; }
-        var e = rightAnnoOf(R.fid), list = (e.items.team || []).concat(e.items.mine || []).filter(function (it) { return it.pg === R.p; });
-        list.filter(function (i) { return i.t === 'hl'; }).concat(list.filter(function (i) { return i.t !== 'hl'; })).forEach(function (it) { YA.drawItem(c, it, W, H); });
+        var list;
+        if (R.fid === fileId()) list = ['team', 'mine'].reduce(function (a, ly) { return a.concat(an.isVisible && !an.isVisible(ly) ? [] : an.items(ly)); }, []);
+        else { var e = rightAnnoOf(R.fid); list = (e.items.team || []).concat(e.items.mine || []); }
+        list = list.filter(function (it) { return it && it.pg === R.p; });
+        var hls = list.filter(function (i) { return i.t === 'hl'; });
+        if (hls.length) {
+          hl2.style.left = anno2.offsetLeft + 'px'; hl2.style.top = anno2.offsetTop + 'px'; hl2.style.width = R.w + 'px'; hl2.style.height = R.h + 'px'; hl2.style.display = 'block';
+          if (hl2.width !== W || hl2.height !== H) { hl2.width = W; hl2.height = H; }
+          var hc = hl2.getContext('2d'); hc.setTransform(1, 0, 0, 1, 0, 0); hc.clearRect(0, 0, W, H); hls.forEach(function (it) { YA.drawItem(hc, it, W, H); });
+        } else if (hl2.width) { hl2.width = hl2.height = 0; hl2.style.display = 'none'; }
+        list.forEach(function (it) { if (it.t !== 'hl') YA.drawItem(c, it, W, H); });
       } catch (er) { /* 필기를 못 그려도 악보는 그대로 */ }
     }
     /* 허브 v5 — 아이패드를 가로로 눕힌 태블릿 화면(라이브 모드)에서도 두 페이지를 나란히 (넓은 가로 화면에서만) */
@@ -819,7 +899,64 @@
     /* v11 — 두 페이지 보기는 "파일 하나" 안에서만 짝을 짓지 않고, 악보 파일이 여러 개로 나뉘어 있어도 이어서 두 페이지씩 보입니다.
        오른쪽 페이지 = 같은 파일의 다음 페이지 · 파일 끝이면 다음 악보 파일의 첫 페이지 (넘기는 순서와 같은 순서). */
     function sheetIdxOf(d) { if (!d) return -1; for (var i = 0; i < sheets.length; i++) if (sheets[i].id === d.fid) return i; return -1; }
-    function stepSheet(si, dir) { var j = pickSafe(function () { return PICK.neighbor(PICK.analyze(pickCtx()), si, dir); }, null); if (j == null) j = si + dir; return j >= 0 && j < sheets.length ? j : -1; }
+    /** 2026-12 — 넘김 순서 = 콘티 순서 그대로: 1번 곡의 악보들 → 2번 곡의 악보들 → … → 콘티 밖 악보.
+     *  (예전: 악보 목록 순서대로 넘겨서, 한 악보를 두 곡이 쓰거나 한 파일에 여러 곡이 들었거나 곡에 고른 쪽이 있으면 순서가 어긋났음)
+     *  항목 { s: 악보 번호, p: 시작 페이지, song: 곡 번호 | -1 } */
+    function flowList() {
+      var an = pickAnalyze(); if (!an || !songs.length) return null;
+      var bucket = [], tail = [], seen = {};
+      for (var i = 0; i < songs.length; i++) {
+        var mine = {}, B = bucket[i] = [], add = function (e, pg) { if (!e || !sheets[e.idx] || mine[e.idx]) return; mine[e.idx] = 1; seen[e.idx] = 1; B.push({ s: e.idx, p: pg || 1, song: i }); };
+        add(an.chosen[i], an.chosen[i] && an.chosen[i].page);
+        ((an.more || [])[i] || []).forEach(function (e) { add(e, 1); });
+        ((an.mine || [])[i] || []).forEach(function (e) { add(e, 1); });
+      }
+      /* 곡에 안 붙은 악보도 페이지에서 곡을 찾았으면 (악보 맨 위 제목 · 이 페이지의 곡) 그 곡 자리에 — 한 파일에 여러 곡이면 곡마다 */
+      sheets.forEach(function (f, j) {
+        if (seen[j] || an.alt[f.id] != null) return;
+        var ov = cfgGet('sheetsong', f.id), starts = [];
+        if (!(ov && ov.out)) {
+          var m = mapOf(f), keys = {}, last = -1;
+          [m.manual, m.split, m.auto].forEach(function (o) { Object.keys(o || {}).forEach(function (k) { if (+k >= 1) keys[+k] = 1; }); });
+          [1].concat(Object.keys(keys).map(Number).sort(function (a, b) { return a - b; })).forEach(function (pg) {
+            var sg = resolveSong(f, pg); if (sg >= 0 && sg !== last && !starts.some(function (x) { return x.p === pg; })) starts.push({ s: j, p: pg, song: sg }); if (sg >= 0) last = sg;
+          });
+        }
+        if (starts.length) starts.forEach(function (e) { bucket[e.song].push(e); });
+        else tail.push({ s: j, p: 1, song: -1 });                                     // 정말 모르는 악보 · 「콘티 밖」 으로 정한 악보만 맨 뒤
+      });
+      var out = [];
+      bucket.forEach(function (B) { out = out.concat(B); });
+      return { list: out.concat(tail), an: an };
+    }
+    /** 지금 (악보 si · 곡 song · 페이지 pg) 에서 dir 쪽 다음 항목 — 없으면 null, 계산이 안 되면 undefined */
+    function flowTarget(si, song, dir, pg) {
+      var F = pickSafe(flowList, null); if (!F) return undefined;
+      var L = F.list, k = -1, f = sheets[si];
+      for (var a = 0; a < L.length; a++) if (L[a].s === si && L[a].song === song) { k = a; break; }
+      if (k < 0) {                                                                     // 곡을 모르면 이 악보에서 지금 페이지가 든 항목
+        for (var b = 0; b < L.length; b++) if (L[b].s === si && (pg == null || L[b].p <= pg) && (k < 0 || L[b].p >= L[k].p)) k = b;
+        if (k < 0) for (var b2 = 0; b2 < L.length; b2++) if (L[b2].s === si) { k = b2; break; }
+      }
+      if (k < 0 && f && F.an.alt[f.id] != null && F.an.alt[f.id] >= 0) {              // 대체 악보를 보는 중 → 그 곡이 쓰는 악보 자리
+        for (var c = 0; c < L.length; c++) if (L[c].s === F.an.alt[f.id]) { k = c; break; }
+      }
+      if (k < 0) return undefined;
+      var t = L[k + dir];
+      return t ? { s: t.s, p: t.p, song: t.song, k: k + dir, list: L } : null;
+    }
+    /** 이전 곡으로 갈 때 열 페이지 — 그 곡 부분의 마지막 페이지 (한 파일에 여러 곡이면 다음 곡 시작 바로 앞) */
+    function flowEndPage(t) {
+      var end = 9999;
+      t.list.forEach(function (e) { if (e.s === t.s && e.p > t.p && e.p - 1 < end) end = e.p - 1; });
+      return end;
+    }
+    function stepSheet(si, dir) {
+      var t = flowTarget(si, si === S.sheetIdx ? S.songIdx : pickSafe(function () { return resolveSong(sheets[si], 1); }, -1), dir);
+      if (t) return t.s;
+      if (t === null) return -1;
+      var j = pickSafe(function () { return PICK.neighbor(PICK.analyze(pickCtx()), si, dir); }, null); if (j == null) j = si + dir; return j >= 0 && j < sheets.length ? j : -1;
+    }
     function rightPosOf(d, pg) {
       var si = sheetIdxOf(d); if (si < 0) return null;
       if (pg < d.n) return { s: si, p: pg + 1 };
@@ -1185,7 +1322,7 @@
       if (isOutSheet(an, cur)) { var tail = sheets.filter(unatt); return { text: '콘티 밖 · 악보 ' + (tail.indexOf(cur) + 1) + '/' + tail.length, song: -1, out: true }; }
       var si = S.songIdx >= 0 ? S.songIdx : an.rank[cur.id] != null ? an.rank[cur.id] : -1; if (si < 0) return null;
       var list = [], ch = an.chosen[si]; if (ch && (!sheets[ch.idx] || !sheets[ch.idx].mine)) list.push(ch.idx);
-      ((an.seq || [])[si] || []).forEach(function (m) { if (list.indexOf(m.idx) < 0) list.push(m.idx); });      // 2026-12 — 같은 곡의 둘째 · 셋째 악보
+      ((an.more || [])[si] || []).forEach(function (m) { if (list.indexOf(m.idx) < 0) list.push(m.idx); });
       ((an.mine || [])[si] || []).forEach(function (m) { if (list.indexOf(m.idx) < 0) list.push(m.idx); });
       if (!list.length) list.push(S.sheetIdx);                                       // 한 파일에 여러 곡이 든 악보 (쪽마다 곡)
       var k = list.indexOf(S.sheetIdx);
@@ -1229,6 +1366,7 @@
       if (S.cache[f.id]) S.ldT = setTimeout(function () { if (lid === S.loadId && !S.dead && !S.drawnOk) loading.style.display = 'flex'; }, 250);
       else loading.style.display = 'flex';
       var g = S.pickSong != null ? S.pickSong : guessSong(f.name, songs);                  // v9.8 — 곡을 먼저 골라 연 악보는 그 곡 그대로 (파일 이름 짐작으로 바꾸지 않음)
+      S.flowPin = S.pickSong != null && S.pickSong >= 0 ? { s: idx, song: S.pickSong } : null;     // 2026-12 — 두 곡이 쓰는 악보: 3번 곡으로 열었으면 1번 곡으로 되돌리지 않음
       S.pickSong = null;
       if (g >= 0 && S.songIdx !== g && !S.applying) setSong(g, true);
       var pgT = root.setInterval(function () {                                        // 내려받는 동안 "악보를 불러오는 중… 42% (1.3MB / 3.0MB)"
@@ -1240,7 +1378,7 @@
         root.clearInterval(pgT);
         if (lid !== S.loadId || S.dead) return;
         loading.textContent = '악보를 그리는 중…';
-        S.doc = d; S.pages = d.n; S.page = clamp(S.loadWant || page || 1, 1, d.n); pgLabel(); S.drawnOk = false;
+        S.failN = 0; S.failAt = null; S.doc = d; S.pages = d.n; S.page = clamp(S.loadWant || page || 1, 1, d.n); pgLabel(); S.drawnOk = false;
         var rp = renderPage();                                                              // v9.5 — 그리기를 먼저 시작 (필기 · 곡 정보 읽기는 그 뒤)
         if (S.loadingTo === lid) S.loadingTo = 0;
         loadAnno(); P.emit('sheet', { file: f, doc: d });
@@ -1252,9 +1390,22 @@
         root.clearInterval(pgT);
         if (lid !== S.loadId) return;
         S.loadingTo = 0; S.navQ = 0; clearTimeout(S.ldT);
-        S.doc = null; loading.style.display = 'flex'; loading.textContent = (e && e.message) || '악보를 불러오지 못했습니다.'; toast(loading.textContent, true, 7000);
+        S.doc = null; loadFailed(idx, page, (e && e.message) || '악보를 불러오지 못했습니다.');
       });
     }
+    /** 2026-12-22 — 악보를 못 불러오면(잠깐 끊긴 와이파이 등) 두 번까지 스스로 다시 해 보고, 그래도 안 되면 「다시 불러오기」 단추 · 인터넷이 돌아오면 자동으로 */
+    S.failN = 0; S.failAt = null;
+    function loadFailed(idx, page, msg) {
+      var lid = S.loadId, n = ++S.failN, gone = /찾을 수 없|암호|손상/.test(msg), auto = !gone && n <= 2;
+      S.failAt = { f: sheets[idx], page: page }; loading.style.display = 'flex'; loading.textContent = '';
+      var t = doc.createElement('div'); t.className = 'pv-lderr'; var p = doc.createElement('p'); p.textContent = auto ? '악보를 다시 불러오는 중…' : msg; t.appendChild(p);
+      if (!auto) { var b = doc.createElement('button'); b.type = 'button'; b.className = 'pv-lderr-b'; b.textContent = '다시 불러오기'; b.addEventListener('click', function (e) { e.stopPropagation(); S.failN = 0; loadRetry(); }); t.appendChild(b); }
+      loading.appendChild(t);
+      if (auto) setTimeout(function () { if (!S.dead && lid === S.loadId && !S.doc) loadRetry(); }, n * 1500);
+    }
+    function loadRetry() { var x = S.failAt; if (!x || S.dead || S.doc) return; var i = sheets.indexOf(x.f); if (i >= 0) { S.pickSong = S.songIdx >= 0 ? S.songIdx : null; loadSheet(i, x.page || 1, false); } }
+    P0.onOnline = function () { if (!S.dead && !S.doc && S.failAt) { S.failN = 0; loadRetry(); } };
+    root.addEventListener('online', P0.onOnline);
     /* v6.9 — 지금 악보를 그린 뒤, 나머지 악보를 미리 받아 둡니다 → 다른 악보로 넘겨도 내려받기를 기다리지 않음 (순서대로 하나씩 · 실패는 무시)
        v9.9 — 더 빨리 · 더 많이: 그린 직후(0.2초) 시작 · 곡 흐름의 다음 악보부터 · 앞 4개는 열어(읽어) 두고 나머지는 파일만 받아 둠 (BYTE_MAX 안에서).
        필기하는 동안에는 잠깐 쉬었다가 이어 감. */
@@ -1264,14 +1415,22 @@
       var order = [], max = Math.min(BYTE_MAX - 1, sheets.length - 1), up = pickSafe(function () { return PICK.upcoming(PICK.analyze(pickCtx()), S.sheetIdx, max); }, null);       // v9.8 — 곡 흐름의 다음 악보들 (대체 악보는 미리 받지 않음)
       if (up) up.forEach(function (j) { order.push(sheets[j]); });
       else for (var k = 1; k < sheets.length && order.length < max; k++) { var j2 = (S.sheetIdx + k) % sheets.length; order.push(sheets[j2]); }
+      /* 2026-12 — 이름으로 곡을 못 찾은 악보는 먼저 열어 맨 위 제목을 읽어 둠 → 콘티 순서 자리에 들어감 (맨 뒤로 밀리지 않게) */
+      var an0 = pickAnalyze(), unplaced = an0 ? sheets.filter(function (f) {
+        if (!f || f.mine || an0.rank[f.id] != null || an0.alt[f.id] != null) return false;
+        var ov = cfgGet('sheetsong', f.id), m = mapOf(f); return !(ov && ov.out) && !m.scanned && m.base < 0;
+      }) : [];
+      order = unplaced.concat(order.filter(function (f) { return unplaced.indexOf(f) < 0; }));
+      var openN = 4 + unplaced.length;
       S.preT = setTimeout(function () {
         var i = 0, go = function () {
           if (S.dead || i >= order.length) { S.preT = 0; return; }
           if (inking()) { S.preT = setTimeout(go, 300); return; }
-          var f = order[i], open = i < 4; i++;
-          if (!f || S.cache[f.id]) return go();
+          var f = order[i], open = i < openN, scan = unplaced.indexOf(f) >= 0; i++;
+          if (!f || (S.cache[f.id] && !scan)) return go();
           var next = function () { S.preT = setTimeout(go, 60); };
-          (open ? fetchDoc(f) : sheetBytes(f.id)).then(next, next);
+          var after = function (d) { if (scan && d && !S.dead) return scanTitles(d, f).then(function () { renderSongSel(); paintPos(); }); };
+          (open ? fetchDoc(f).then(after) : sheetBytes(f.id)).then(next, next);
         };
         go();
       }, 200);
@@ -1291,17 +1450,48 @@
     /** v9.8 — 악보 끝에서 넘길 때 가는 악보 번호 (dir +1 다음 · -1 이전, 없으면 -1).
      *  곡 흐름대로: 같은 곡의 다른(대체) 악보로 넘어가지 않고 다음 곡의 악보로 갑니다. 계산이 안 되면 예전처럼 목록의 앞 · 뒤 */
     function flowStep(dir) { return stepSheet(S.sheetIdx, dir); }
+    /** 콘티 순서의 다른 항목으로 가기 (같은 악보면 페이지만) */
+    function goFlow(t, pg, user) {
+      if (t.song >= 0) S.pickSong = t.song;
+      if (t.s === S.sheetIdx && S.doc && !S.loadingTo) { S.pickSong = null; S.flowPin = t.song >= 0 ? { s: t.s, song: t.song } : null; if (t.song >= 0 && t.song !== S.songIdx) setSong(t.song, true); goPage(Math.min(pg, S.pages), user); if (S.page === Math.min(pg, S.pages)) syncSongForPage(); return; }
+      loadSheet(t.s, pg, user);
+    }
+    /** 한 파일 안에서 다음 페이지가 다른 곡의 시작인데, 그 곡이 콘티의 다음 곡이 아니면 콘티 순서를 따름 */
+    function flowJumpAt(dir) {
+      var t = flowTarget(S.sheetIdx, S.songIdx, dir, S.page); if (!t) return null;
+      var L = t.list, starts = function (pg) { return L.some(function (e) { return e.s === S.sheetIdx && e.p === pg && e.song !== S.songIdx; }); };
+      if (dir > 0) { if (!starts(S.page + 1)) return null; return t.s === S.sheetIdx && t.p === S.page + 1 ? null : t; }
+      var here = L.some(function (e) { return e.s === S.sheetIdx && e.p === S.page && e.song === S.songIdx; });       // 지금 페이지가 이 곡의 시작 페이지
+      if (!here) return null;
+      return t.s === S.sheetIdx && flowEndPage(t) === S.page - 1 ? null : t;
+    }
     function nextPage(user) {
       if (S.loadingTo) { S.navQ++; return; }
       if (spreadOn() && S.doc && spreadNext(user)) return;
-      if (S.page < S.pages) goPage(S.page + (spreadOn() && S.page + 1 < S.pages ? 2 : 1), user);
-      else { var nj = flowStep(1); if (nj >= 0) loadSheet(nj, 1, user); }
+      if (S.page < S.pages) {
+        var jt = pickSafe(function () { return flowJumpAt(1); }, null);
+        if (jt) { goFlow(jt, jt.p, user); return; }
+        goPage(S.page + (spreadOn() && S.page + 1 < S.pages ? 2 : 1), user);
+        return;
+      }
+      var t = pickSafe(function () { return flowTarget(S.sheetIdx, S.songIdx, 1, S.page); }, undefined);
+      if (t) { goFlow(t, t.p, user); return; }
+      if (t === null) return;
+      var nj = flowStep(1); if (nj >= 0) loadSheet(nj, 1, user);
     }
     function prevPage(user) {
       if (S.loadingTo) { S.navQ--; return; }
       if (spreadOn() && S.doc && spreadPrev(user)) return;
-      if (S.page > 1) goPage(S.page - (spreadOn() && S.page > 2 ? 2 : 1), user);
-      else { var pj = flowStep(-1); if (pj >= 0) loadSheet(pj, 9999, user); }
+      if (S.page > 1) {
+        var jt = pickSafe(function () { return flowJumpAt(-1); }, null);
+        if (jt) { goFlow(jt, flowEndPage(jt), user); return; }
+        goPage(S.page - (spreadOn() && S.page > 2 ? 2 : 1), user);
+        return;
+      }
+      var t = pickSafe(function () { return flowTarget(S.sheetIdx, S.songIdx, -1, S.page); }, undefined);
+      if (t) { goFlow(t, flowEndPage(t), user); return; }
+      if (t === null) return;
+      var pj = flowStep(-1); if (pj >= 0) loadSheet(pj, 9999, user);
     }
     function setZoom(z, user) { S.zoom = clamp(z, 0.4, 5); renderPage(); if (user) sendNav(); }
     /** Ctrl+휠 · 트랙패드 핀치처럼 짧은 시간에 여러 번 오는 확대는, 화면은 CSS 로 바로 크기만 미리 보여 주고 실제 다시 그리기는 멈춘 뒤 한 번만 */
@@ -1352,12 +1542,20 @@
     function fillCfg(list, layer) { S.cfg[layer] = {}; (list || []).forEach(function (e) { if (e && e.kind && e.key != null && e.value != null) S.cfg[layer][ck(e.kind, e.key)] = e.value; }); }
     /** 나만 보기로 바꿔 둔 곡 정보(BPM · 송폼 · 링크)를 곡 목록에 덧씌웁니다 */
     function applySongCfg() { songs.forEach(function (s) { var o = S.cfg.mine[ck('song', s.title)]; if (o) Object.assign(s, o); }); }
-    function songIdentity(s) { return s ? (s.kind && s.seq ? s.kind + '|' + s.seq : 't|' + s.title) : ''; }
+    /** 곡이 바뀌어도 같은 곡인지 — 순번(seq)은 순서를 바꾸면 다른 곡을 가리키므로 곡 ID · 제목으로 */
+    function songIdentity(s) { return s ? (s.id ? 'i|' + s.id : 't|' + (s.kind || '') + '|' + normName(s.title)) : ''; }
     function replaceSongs(list) {
-      var keep = songIdentity(songs[S.songIdx]);
+      var keep = songIdentity(songs[S.songIdx]), old = songs.slice(), pinWas = S.flowPin ? songIdentity(old[S.flowPin.song]) : '';
+      ['team', 'mine'].forEach(function (ly) {                              // 제목 없이 번호만 저장된 예전 연결 — 순서가 바뀌기 전 목록으로 제목을 붙여 둠
+        Object.keys(S.cfg[ly] || {}).forEach(function (k) {
+          var v = S.cfg[ly][k]; if (k.indexOf('map|') !== 0 || !v || v.t) return;
+          var t = {}; Object.keys(v).forEach(function (p) { if (+p >= 1 && old[v[p]]) t[p] = old[v[p]].title; }); v.t = t;
+        });
+      });
       songs.length = 0; (list || []).forEach(function (x) { songs.push(x); });
       applySongCfg();
       S.maps = {};                                                       // 곡 순서가 바뀌었을 수 있어 페이지↔곡 연결을 다시 계산
+      if (S.flowPin) { var pf = -1; songs.forEach(function (x, i) { if (pf < 0 && songIdentity(x) === pinWas) pf = i; }); S.flowPin = pf >= 0 ? { s: S.flowPin.s, song: pf } : null; }
       reorderSheets();                                                   // 곡 순서가 바뀌면 악보 순서도 따라감
       var ni = -1; songs.forEach(function (x, i) { if (ni < 0 && songIdentity(x) === keep) ni = i; });
       if (ni < 0) ni = S.songIdx >= 0 && S.songIdx < songs.length ? S.songIdx : -1;
@@ -1366,7 +1564,7 @@
     }
     function applyMapCfg(fileIdV, force) {
       var m = S.maps[fileIdV]; if (!m) return;
-      var v = cfgGet('map', fileIdV); if (!v && !force) return; m.manual = v ? JSON.parse(JSON.stringify(v)) : {};
+      var v = cfgGet('map', fileIdV); if (!v && !force) return; m.manual = v ? mapIn(v) : {};
       if (S.doc && sheets[S.sheetIdx] && sheets[S.sheetIdx].id === fileIdV) { syncSongForPage(); renderSongSel(); }
       paintSheetSel();                                                   // v9.8 — 직접 연결이 바뀌면 곡마다의 후보 악보도 달라질 수 있음
     }
@@ -1374,6 +1572,7 @@
       if (!opts.callServer || !S.room) return;
       opts.callServer('worshipCfgLoad', [opts.token, S.room], function (r) {
         if (S.dead || !r) return;
+        var firstCfg = !S.cfgLoaded;                                                          // 화면을 연 뒤 처음 받은 설정인지 (저장된 곡별 BPM 을 적용해야 함)
         fillCfg(r.team, 'team'); fillCfg(r.mine, 'mine'); S.cfgLoaded = true;
         if (Array.isArray(r.songs) && r.songs.length) {                                        // 허브에서 방금 바뀐 곡 정보 · 순번(seq · kind)을 채움
           var titles = songs.map(function (x) { return x.title; }).join('\u0001'), nt = r.songs.map(function (x) { return x.title; }).join('\u0001');
@@ -1381,21 +1580,29 @@
           else replaceSongs(r.songs);
         }
         applyPrefs(S.cfg.mine[ck('follow', 'sync')]);
+        sheets.forEach(function (f) { var mm = S.maps[f.id], mi = mm && sheetSongIdx(f) < 0 ? moreSongOf(f) : -1; if (mi >= 0) mm.base = mi; });      // 2026-11 — 이어서 볼 악보는 그 곡으로
         Object.keys(S.maps).forEach(function (id) { applyMapCfg(id, false); });
         reorderSheets(); paintSheetSel();                                                      // v9.8 — 곡마다 고른 악보를 반영해 악보 순서 · 「이 곡의 악보」 칸을 다시 계산 (보던 악보는 그대로)
         /* 처음 열고 아직 아무것도 안 건드렸고(페이지 · 악보 · 곡 그대로) 특정 악보를 눌러 연 것도 아니면, 그 곡에 고른 악보로 맞춥니다 (설정은 열린 뒤에 도착하므로) */
-        if (S.pristine && !opts.start && !S.dead && S.songIdx >= 0 && S.page === 1) {
-          var g0 = songSheetsNow();
-          if (g0 && g0.chosen && g0.chosen.idx !== S.sheetIdx) { S.pristineKeep = true; S.pickSong = S.songIdx; loadSheet(g0.chosen.idx, g0.chosen.page, false); }
+        if (S.pristine && !opts.start && !S.dead && S.page === 1) {
+          /* 2026-11 — 특정 악보를 눌러 연 게 아니면 1번 곡(악보가 있는 첫 곡)부터. 설정(곡마다 고른 악보)이 늦게 도착해 처음엔 다른 곡 악보가 열렸어도 1번 곡으로 */
+          var an0 = pickAnalyze(), first = -1, fi0;
+          if (an0) for (fi0 = 0; fi0 < songs.length; fi0++) if (an0.chosen[fi0] && sheets[an0.chosen[fi0].idx]) { first = fi0; break; }
+          if (first >= 0 && startFirstSong && songs[first].kind === '결단') first = -1;
+          var g1 = first >= 0 ? an0.chosen[first] : null;
+          if (g1 && (g1.idx !== S.sheetIdx || g1.page !== S.page)) { S.pristineKeep = true; S.pickSong = first; loadSheet(g1.idx, g1.page, false); }
+          else if (g1 && S.songIdx !== first) setSong(first, true);
+          else if (!g1 && S.songIdx >= 0) { var g0 = songSheetsNow(); if (g0 && g0.chosen && g0.chosen.idx !== S.sheetIdx) { S.pristineKeep = true; S.pickSong = S.songIdx; loadSheet(g0.chosen.idx, g0.chosen.page, false); } }
         }
         if (S.doc) { syncSongForPage(); renderSongSel(); if (S.songIdx >= 0) setSong(S.songIdx, true); }
-        P.emit('cfg', { kind: 'all', key: '', remote: false });
+        P.emit('cfg', { kind: 'all', key: '', remote: false, first: firstCfg });
       }, function () { /* 연결이 안 되면 이 기기에 기억된 값으로 계속 */ });
     }
     function onRemoteCfg(m) {
       if (!m || m.cid === S.cid || !m.kind) return;
-      var k = ck(m.kind, m.key);
+      var k = ck(m.kind, m.key), old0 = S.cfg.team[k];
       if (m.value == null) delete S.cfg.team[k]; else S.cfg.team[k] = m.value;
+      if (m.kind === 'songsheet') dropMoreMaps(old0, m.value);
       if (m.kind === 'sheetsong') { delete S.maps[m.key]; reorderSheets(); paintSheetSel(); renderSongSel(); P.emit('cfg', { kind: m.kind, key: m.key, remote: true, by: m.by }); return; }
       if (m.kind === 'songsheet') {                                       // v9.8 — 누가 곡에 쓸 악보를 바꿨음: 목록 · 칸만 다시 그림 (보고 있는 악보는 건드리지 않음 — 페이지 넘김은 리더가 따로 보냄)
         reorderSheets(); paintSheetSel(); renderSongSel();
@@ -1406,13 +1613,15 @@
       if (m.kind === 'map') { applyMapCfg(m.key, true); if (sheets[S.sheetIdx] && sheets[S.sheetIdx].id === m.key) toast((m.by || '팀') + ' 님이 페이지 ↔ 곡 연결을 바꿨습니다.', false, 2200); }
       P.emit('cfg', { kind: m.kind, key: m.key, remote: true, by: m.by });
     }
-    function applySongPatch(kind, seq, patch, by, remote) {
+    function applySongPatch(kind, seq, patch, by, remote, title) {
       var i = -1; songs.forEach(function (x, j) { if (i < 0 && x.seq === seq && (x.kind || '콘티') === kind) i = j; });
+      if (title && (i < 0 || normName(songs[i].title) !== normName(title))) i = idxOfTitle(title);      // 내 화면의 곡 순서가 아직 예전이면 번호가 다른 곡을 가리킴 → 제목으로
       if (i < 0 || !patch) return;
-      Object.assign(songs[i], patch); applySongCfg();
+      var was = { bpm: songs[i].bpm, form: songs[i].form };
+      Object.assign(songs[i], patch); if (patch.bpm != null) songs[i].bpm = bpmFirst(patch.bpm) || patch.bpm; applySongCfg();
       if (i === S.songIdx && !(remote && S.manual)) setSong(i, true);                   // 혼자 보기 중에는 남이 고친 곡 정보로 지금 BPM 을 바꾸지 않음
       renderSongSel(); P.emit('songedit', songs[i], !!remote);
-      if (remote) toast((by || '팀') + ' 님이 "' + songs[i].title + '" 곡 정보를 바꿨습니다.', false, 2400);
+      if (remote) { if (P.songNote) P.songNote(songs[i], patch, was, by); else toast(hon(by) + ' "' + songs[i].title + '" 곡 정보를 바꿨습니다.', false, 2400); }
     }
     function songsSig(list) { return (list || []).map(function (x) { return [x.title, x.key, x.bpm, x.form, x.link, x.team, x.seq, x.kind].join('\u0002'); }).join('\u0001'); }
     var refetchT = 0;
@@ -1440,10 +1649,10 @@
       sheets.length = 0; next.forEach(function (x) { sheets.push(x); });
       S.sheetIdx = Math.max(0, sheets.indexOf(cur)); paintSheetSel(); P.emit('sheets', sheets.slice(), []);
     }
-    function sheetSig(a) { return a.map(function (x) { return x.id + ':' + (x.name || '') + ':' + (x.label || '') + ':' + JSON.stringify(x.map || {}); }).join('|'); }
+    function sheetSig(a) { return a.map(function (x) { return x.id + ':' + (x.name || '') + ':' + (x.label || '') + ':' + JSON.stringify(x.map || {}) + ':' + (x.songId || '') + ':' + (x.song == null ? '' : x.song); }).join('|'); }
     function replaceSheets(list) {
       if (!list.length) return;
-      var cur = sheets[S.sheetIdx], had = {}, mapChanged = false;
+      var cur = sheets[S.sheetIdx], had = {}, mapChanged = false, sigWas = sheetSig(sheets);
       sheets.forEach(function (x) { had[x.id] = x; });
       var added = list.filter(function (x) { return x && x.id && !had[x.id]; });
       /* v9.13 — "바뀐" 악보: 머리말 다시 만들기 · 페이지 지우기 · 자르기처럼 같은 악보가 새 파일로 바뀌면 목록에서 빠진 악보와 같은 이름의 새 악보가 들어옵니다.
@@ -1461,12 +1670,13 @@
       var next = list.filter(function (x) { return x && x.id; }).map(function (x) {
         var o = had[x.id]; if (!o) return x;
         if (JSON.stringify(o.map || {}) !== JSON.stringify(x.map || {})) { if (x.map) o.map = x.map; else delete o.map; delete S.maps[o.id]; if (o === cur) mapChanged = true; }
+        if (o.songId !== x.songId || o.songT !== x.songT || o.song !== x.song) { o.song = x.song; o.songId = x.songId; o.songT = x.songT; delete S.maps[o.id]; if (o === cur) mapChanged = true; }
         o.name = x.name || o.name; return o;
       });
       sheets.forEach(function (x) { if (x.mine && next.indexOf(x) < 0) next.push(x); });     // v9.6 — 나만 보는 악보는 팀 목록에 없으므로 그대로 둠
       if (cur && next.indexOf(cur) < 0) next.push(cur);                                   // 지워진 악보라도 보고 있는 동안은 남겨 둠
       next = orderByConti(next);                                                          // 올린 순서가 아니라 콘티 순서
-      if (sheetSig(next) === sheetSig(sheets)) return;
+      if (sheetSig(next) === sigWas) return;
       sheets.length = 0; next.forEach(function (x) { sheets.push(x); });
       S.sheetIdx = Math.max(0, sheets.indexOf(cur));
       paintSheetSel();
@@ -1538,21 +1748,21 @@
       nsEl.classList.add('show'); clearTimeout(nsT); nsT = setTimeout(function () { if (nsEl) nsEl.classList.remove('show'); }, 20000);
     }
     /** 곡 정보(BPM · 송폼 · 유튜브 링크) 저장 — 팀 층이면 '찬양콘티' 줄을 고쳐 팀에 실시간 전달, 나만 보기면 내 설정으로 */
-    function saveSongInfo(idx, patch, done) {
+    function saveSongInfo(idx, patch, done, toTeam) {
       var s = songs[idx]; if (!s || !patch) { if (done) done(false); return; }
-      var layer = cfgLayer(), fail = function (e) { toast((e && e.message) || '저장하지 못했습니다.', true); if (done) done(false); };
+      var layer = toTeam && canTeam() ? 'team' : cfgLayer(), fail = function (e) { toast((e && e.message) || '저장하지 못했습니다.', true); if (done) done(false, e); };
       if (layer === 'team' && s.seq && s.kind && opts.callServer && S.room) {
         opts.callServer('worshipSongPatch', [opts.token, S.room, s.kind, s.seq, Object.assign({ _title: s.title }, patch), S.cid], function (r) {
           var k = ck('song', s.title); if (S.cfg.mine[k] !== undefined) { delete S.cfg.mine[k]; cfgSend('mine', 'song', s.title, null); }
           Object.assign(s, r && r.song ? { bpm: r.song.bpm, form: r.song.form, link: r.song.link } : patch); applySongCfg();
-          if (patch.bpm) { var mc0 = cfgGet('metro', s.title); if (mc0 && mc0.bpm) cfgSet('metro', s.title, Object.assign({}, mc0, { bpm: +patch.bpm })); }         // 곡 BPM 을 새로 정하면 예전 클릭 BPM 도 맞춤
+          if (P.bpmOf(patch.bpm)) { var mc0 = cfgGet('metro', s.title); if (mc0 && mc0.bpm) cfgSet('metro', s.title, Object.assign({}, mc0, { bpm: P.bpmOf(patch.bpm) })); }         // 곡 BPM 을 새로 정하면 예전 클릭 BPM 도 맞춤
           if (idx === S.songIdx) setSong(idx, true); renderSongSel(); P.emit('songedit', s, false);
-          toast('팀 모두에게 저장했습니다.', false, 1800); if (done) done(true);
+          toast(patch.form != null && patch.bpm == null ? '송폼을 저장했어요 — 콘티와 팀 모두의 화면에 바로 반영돼요' : '팀 모두에게 저장했습니다.', false, 2000); if (done) done(true);
         }, fail);
       } else {
         var k2 = ck('song', s.title), cur = Object.assign({}, S.cfg.mine[k2] || {}, patch);
         S.cfg.mine[k2] = cur; Object.assign(s, patch);
-        if (patch.bpm) { var mc1 = S.cfg.mine[ck('metro', s.title)]; if (mc1 && mc1.bpm) cfgSet('metro', s.title, Object.assign({}, mc1, { bpm: +patch.bpm })); }
+        if (P.bpmOf(patch.bpm)) { var mc1 = S.cfg.mine[ck('metro', s.title)]; if (mc1 && mc1.bpm) cfgSet('metro', s.title, Object.assign({}, mc1, { bpm: P.bpmOf(patch.bpm) })); }
         cfgSend('mine', 'song', s.title, cur, function (ok) { if (ok) toast('나에게만 저장했습니다.', false, 1600); if (done) done(ok); });
         if (idx === S.songIdx) setSong(idx, true); renderSongSel(); P.emit('songedit', s, false);
       }
@@ -1587,16 +1797,24 @@
       var m = S.maps[f.id];
       if (!m) {
         var saved = {}, shared = cfgGet('map', f.id);
-        if (shared) saved = JSON.parse(JSON.stringify(shared)); else { try { saved = JSON.parse(ls('map.' + (S.room || '') + '.' + f.id) || '{}') || {}; } catch (e) { saved = {}; } }
+        if (shared) saved = mapIn(shared); else { try { saved = mapIn(JSON.parse(ls('map.' + (S.room || '') + '.' + f.id) || '{}') || {}); } catch (e) { saved = {}; } }
         var att = sheetSongIdx(f), out0 = cfgGet('sheetsong', f.id);
-        m = S.maps[f.id] = { auto: {}, manual: saved, split: splitMapOf(f), scanned: false, scanning: false, base: att >= 0 ? att : out0 && out0.out ? -1 : guessSong(f.name, songs) };
+        m = S.maps[f.id] = { auto: {}, manual: saved, split: splitMapOf(f), scanned: false, scanning: false, base: att >= 0 ? att : moreSongOf(f) >= 0 ? moreSongOf(f) : out0 && out0.out ? -1 : fileSongIdx(f) >= 0 ? fileSongIdx(f) : guessSong(f.name, songs) };
       }
       return m;
     }
+    /** 2026-11 — 이 악보를 「이어서 볼 악보」 로 넣어 둔 곡 번호 | -1 */
+    function moreSongOf(f) {
+      if (!f || !f.id || !S.cfg) return -1;
+      for (var i = 0; i < songs.length; i++) { var v = cfgGet('songsheet', songs[i].title); if (v && Array.isArray(v.more) && v.more.indexOf(f.id) >= 0) return i; }
+      return -1;
+    }
+    /** songsheet 값이 바뀌면 관련 악보의 페이지 ↔ 곡 계산을 새로 */
+    function dropMoreMaps(a, b) { [a, b].forEach(function (v) { if (v && v.id) delete S.maps[v.id]; ((v && v.more) || []).forEach(function (id) { delete S.maps[id]; }); }); }
     function saveManual(f) {
-      var man = mapOf(f).manual;
-      try { ls('map.' + (S.room || '') + '.' + f.id, JSON.stringify(man)); } catch (e) {}                 // 기기 기억은 그대로 (연결이 끊겼을 때 대비)
-      cfgSet('map', f.id, Object.keys(man).length ? man : null);                                          // 서버 저장 + 팀에 실시간 전달 (나만 보기면 내 것만)
+      var man = mapOut(mapOf(f).manual);
+      try { ls('map.' + (S.room || '') + '.' + f.id, JSON.stringify(man || {})); } catch (e) {}                 // 기기 기억은 그대로 (연결이 끊겼을 때 대비)
+      cfgSet('map', f.id, man);                                          // 서버 저장 + 팀에 실시간 전달 (나만 보기면 내 것만)
     }
     function resolveSong(f, pg) {
       var m = mapOf(f), cur = m.base;
@@ -1624,6 +1842,7 @@
             var head = tc.items.filter(function (it) { return it.str && (!top || !it.transform || it.transform[5] >= top * 0.6); }).slice(0, 40).map(function (it) { return it.str; }).join('');
             var n = normName(head), best = -1, bl = 0;
             titles.forEach(function (t, i) { if (t.length >= 2 && n.indexOf(t) >= 0 && t.length > bl) { best = i; bl = t.length; } });
+            if (best < 0) best = fuzzySong(n, songs, 5);                                   // 2026-12 — 악보 맨 위 제목을 줄여 쓴 경우 (「기쁘다 구주 + 참 반가운 신도여」)
             if (best >= 0) m.auto[p] = best;
           });
         }).catch(function () {}).then(step);
@@ -1717,7 +1936,10 @@
       if (resolveSong(f, page) !== i && m.manual[page] !== i) { m.manual[page] = i; saveManual(f); }
       var cur = cfgGet('songsheet', s.title);
       if (!cur || cur.id !== f.id || (cur.page || 1) !== page) {
-        var layer = cfgSet('songsheet', s.title, { id: f.id, page: page });
+        var nv = { id: f.id, page: page };
+        if (cur && Array.isArray(cur.more)) nv.more = cur.more.filter(function (id) { return id !== f.id; });      // 2026-11 — 이어서 볼 악보는 그대로
+        dropMoreMaps(cur, nv);
+        var layer = cfgSet('songsheet', s.title, nv);
         toast('"' + s.title + '" 곡은 이제 이 악보로 열려요 · ' + (layer === 'team' ? '팀 모두에게 저장' : '나에게만 저장'), false, 2600);
       }
       reorderSheets(); paintSheetSel(); renderSongSel(); P.emit('songsheet', s, f);
@@ -1748,28 +1970,55 @@
     function paintLinkPanel() {
       var an = pickAnalyze(); if (!an) { linkPanel.hidden = true; return; }
       var opts2 = sheets.filter(function (x) { return !x.mine; });
+      var optList = function (sel) { return opts2.map(function (f) { return '<option value="' + h(f.id) + '"' + (f.id === sel ? ' selected' : '') + '>' + h(f.name || '악보') + '</option>'; }).join(''); };
       linkPanel.innerHTML = '<div class="pv-mp-in"><div class="pv-mp-h"><b>🔗 곡별 악보 연결</b><button type="button" class="pv-mp-x" aria-label="닫기">✕</button></div>' +
-        '<p class="pv-mp-p">곡마다 어느 악보로 열지 정합니다. 악보를 곡별로 올렸다면 자동으로 연결돼 있어요. 한 파일에 여러 곡이 있으면 곡마다 시작 쪽을 적으세요. 페이지 넘김은 이 곡 순서(콘티 · 결단찬양 마지막)로 이어집니다.</p>' +
+        '<p class="pv-mp-p">곡마다 어느 악보로 열지 정합니다. 악보를 곡별로 올렸다면 자동으로 연결돼 있어요. 한 곡에 악보가 여러 장이면 「＋ 악보 추가」 로 이어서 볼 악보를 순서대로 넣으세요 (↑ 로 순서 바꾸기). 한 파일에 여러 곡이 있으면 곡마다 시작 페이지를 적으세요. 페이지 넘김은 이 곡 순서(콘티 · 결단찬양 마지막)로 이어집니다.</p>' +
         '<div class="pv-lk-list">' + songs.map(function (x, i) {
           var c = an.chosen[i], pinned = (function () { var v = cfgGet('songsheet', x.title); return v && v.id ? v : null; })();
+          var extra = ((an.more || [])[i] || []).filter(function (m) { return sheets[m.idx]; });
+          var autoMore = !(pinned && Array.isArray(pinned.more));
           return '<div class="pv-lk-row" data-song="' + i + '"><div class="pv-lk-t">' + h((i + 1) + '. ' + x.title) + '</div>' +
             '<div class="pv-lk-c"><select class="pv-sel pv-lk-sel" aria-label="' + h(x.title) + ' 악보">' +
             '<option value="">' + (pinned ? '자동으로 되돌리기' : '자동') + (c && !pinned ? ' (' + h(sheets[c.idx].name || '악보') + ')' : (!c ? ' (악보 없음)' : '')) + '</option>' +
             opts2.map(function (f) { return '<option value="' + h(f.id) + '"' + (c && sheets[c.idx] === f && pinned ? ' selected' : '') + '>' + h(f.name || '악보') + '</option>'; }).join('') +
-            '</select><input type="number" class="pv-lk-pg" min="1" max="500" inputmode="numeric" value="' + (pinned ? Math.max(1, +pinned.page || 1) : (c ? c.page : 1)) + '" aria-label="시작 쪽" title="이 곡이 시작하는 쪽"' + (pinned ? '' : ' disabled') + '></div></div>';
+            '</select><input type="number" class="pv-lk-pg" min="1" max="500" inputmode="numeric" value="' + (pinned ? Math.max(1, +pinned.page || 1) : (c ? c.page : 1)) + '" aria-label="시작 페이지" title="이 곡이 시작하는 페이지"' + (pinned ? '' : ' disabled') + '></div>' +
+            extra.map(function (m, k) {
+              return '<div class="pv-lk-c pv-lk-more" data-k="' + k + '"><span class="pv-lk-n" aria-hidden="true">' + (k + 2) + '</span><select class="pv-sel pv-lk-msel" aria-label="' + h(x.title) + ' 이어서 볼 악보 ' + (k + 2) + '">' + optList(m.id) + '</select>' +
+                '<button type="button" class="pv-lk-b" data-a="up" aria-label="앞으로" title="앞으로">↑</button><button type="button" class="pv-lk-b" data-a="del" aria-label="빼기" title="이 곡에서 빼기">✕</button></div>';
+            }).join('') +
+            (c && opts2.length > 1 ? '<div class="pv-lk-add"><button type="button" class="pv-lk-b pv-lk-addb" data-a="add">＋ 악보 추가</button>' + (extra.length && autoMore ? '<small>이름 번호로 자동 연결됨</small>' : '') + '</div>' : '') +
+            '</div>';
         }).join('') + '</div></div>';
-      songs.forEach(function (x, i) {                                       // 자동일 때는 지금 쓰는 악보를 미리 보여 줌 (고르면 고정)
-        var c = an.chosen[i], row = linkPanel.querySelector('.pv-lk-row[data-song="' + i + '"]'), pinned = cfgGet('songsheet', x.title);
-        if (row && c && sheets[c.idx] && !(pinned && pinned.id)) row.setAttribute('data-auto', sheets[c.idx].id);
-      });
     }
     function openLinkPanel() { paintLinkPanel(); if (linkPanel.innerHTML) linkPanel.hidden = false; }
+    /** 곡 i 의 악보 순서 [{id, page}] — 지금 화면에 보이는 그대로 (자동이면 자동으로 찾은 것) */
+    function seqOf(i) {
+      var an = pickAnalyze(); if (!an) return [];
+      var c = an.chosen[i]; if (!c || !sheets[c.idx] || sheets[c.idx].mine) return [];
+      return [{ id: c.id, page: c.page }].concat(((an.more || [])[i] || []).map(function (m) { return { id: m.id, page: 1 }; }));
+    }
+    /** 곡 i 의 악보 순서 저장 — 첫 악보 = 이 곡이 열리는 악보, 나머지 = 이어서 넘겨 볼 악보 */
+    function saveSeq(i, seq, msg) {
+      var x = songs[i]; if (!x || !seq.length) return;
+      var seen = {}; seq = seq.filter(function (e) { if (!e || !e.id || seen[e.id]) return false; seen[e.id] = 1; return true; });
+      var first = seq[0], fi = -1; sheets.forEach(function (f, k) { if (f.id === first.id) fi = k; });
+      if (fi < 0) return;
+      var old = cfgGet('songsheet', x.title), nv = { id: first.id, page: clamp(Math.round(+first.page) || 1, 1, 500), more: seq.slice(1).map(function (e) { return e.id; }) };
+      var m = mapOf(sheets[fi]); if (resolveSong(sheets[fi], nv.page) !== i && m.manual[nv.page] !== i) { m.manual[nv.page] = i; saveManual(sheets[fi]); }
+      dropMoreMaps(old, nv);
+      var layer = cfgSet('songsheet', x.title, nv);
+      reorderSheets(); paintSheetSel(); renderSongSel(); paintPos(); P.emit('songsheet', x, sheets[fi]);
+      if (sheets[S.sheetIdx]) { var idx = resolveSong(sheets[S.sheetIdx], S.page); if (idx >= 0 && idx !== S.songIdx) setSong(idx, true); }
+      paintLinkPanel();
+      toast(msg + ' · ' + (layer === 'team' ? '팀 모두에게 저장' : '나에게만 저장'), false, 2400);
+    }
     function applyLink(row) {
       var i = +row.getAttribute('data-song'), x = songs[i]; if (!x) return;
       var id = row.querySelector('.pv-lk-sel').value, pg = clamp(Math.round(+row.querySelector('.pv-lk-pg').value) || 1, 1, 500);
       if (!id) {
         var was = cfgGet('songsheet', x.title);
         if (was && was.id) sheets.forEach(function (f) { if (f.id === was.id) { var mm = mapOf(f); if (mm.manual[was.page || 1] === i) { delete mm.manual[was.page || 1]; saveManual(f); } } });      // 고르면서 함께 저장된 「이 쪽부터 이 곡」 연결도 풀어 진짜 자동으로
+        dropMoreMaps(was, null);
         cfgSet('songsheet', x.title, null);
         reorderSheets(); renderSongSel(); paintSheetSel(); paintLinkPanel();
         toast('"' + x.title + '" 의 악보를 자동 연결로 되돌렸습니다.', false, 2400);
@@ -1782,9 +2031,19 @@
     }
     linkPanel.addEventListener('change', function (e) {
       var t = e.target, row = t && t.closest ? t.closest('.pv-lk-row') : null; if (!row) return;
+      var i = +row.getAttribute('data-song');
+      if (t.classList.contains('pv-lk-msel')) {                                // 이어서 볼 악보 바꾸기
+        var k = +t.closest('.pv-lk-more').getAttribute('data-k'), seq = seqOf(i);
+        if (!seq[k + 1]) return;
+        var at = k + 1, j0 = -1; seq.forEach(function (e2, j) { if (e2.id === t.value) j0 = j; });
+        if (j0 >= 0 && j0 !== at) { var sw = seq[j0]; seq[j0] = { id: seq[at].id, page: j0 === 0 ? 1 : seq[at].page }; seq[at] = { id: sw.id, page: 1 }; }     // 이미 순서에 있던 악보면 자리 바꾸기
+        else seq[at] = { id: t.value, page: 1 };
+        saveSeq(i, seq, '"' + songs[i].title + '" 의 ' + (k + 2) + '번째 악보를 바꿨어요');
+        return;
+      }
       if (t.classList.contains('pv-lk-sel')) {                                 // 새로 고른 악보의 시작 쪽 — 그 곡으로 곡별 저장 해 둔 쪽이 있으면 그 쪽부터
-        var i = +row.getAttribute('data-song'), id = t.value, pgEl = row.querySelector('.pv-lk-pg');
-        if (id) { var an = pickAnalyze(), fi = -1; sheets.forEach(function (f, k) { if (f.id === id) fi = k; }); var cc = an && (an.cands[i] || []).filter(function (c) { return c.idx === fi; })[0]; pgEl.value = String(cc ? cc.page : 1); pgEl.disabled = false; }
+        var id = t.value, pgEl = row.querySelector('.pv-lk-pg');
+        if (id) { var an = pickAnalyze(), fi = -1; sheets.forEach(function (f, k2) { if (f.id === id) fi = k2; }); var cc = an && (an.cands[i] || []).filter(function (c) { return c.idx === fi; })[0]; pgEl.value = String(cc ? cc.page : 1); pgEl.disabled = false; }
         else pgEl.disabled = true;
       }
       applyLink(row);
@@ -1792,11 +2051,38 @@
     linkPanel.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button') : null;
       if (!b) { if (e.target === linkPanel) linkPanel.hidden = true; return; }
-      if (b.classList.contains('pv-mp-x')) linkPanel.hidden = true;
+      if (b.classList.contains('pv-mp-x')) { linkPanel.hidden = true; return; }
+      var a = b.getAttribute('data-a'), row = b.closest('.pv-lk-row'); if (!a || !row) return;
+      var i = +row.getAttribute('data-song'), x = songs[i], seq = seqOf(i); if (!x || !seq.length) return;
+      if (a === 'add') {
+        var inSeq = {}; seq.forEach(function (e2) { inSeq[e2.id] = 1; });
+        var an = pickAnalyze(), pick = null;
+        ((an && an.cands[i]) || []).forEach(function (c) { if (!pick && !inSeq[c.id]) pick = c.id; });                     // 이 곡 이름의 악보부터
+        if (!pick) sheets.forEach(function (f) { if (!pick && !f.mine && !inSeq[f.id] && an && an.rank[f.id] == null) pick = f.id; });      // 아무 곡에도 안 쓰는 악보
+        if (!pick) sheets.forEach(function (f) { if (!pick && !f.mine && !inSeq[f.id]) pick = f.id; });
+        if (!pick) { toast('더 넣을 악보가 없어요. 먼저 악보를 올려 주세요.', true); return; }
+        seq.push({ id: pick, page: 1 });
+        saveSeq(i, seq, '"' + x.title + '" 에 악보를 하나 더 넣었어요 — 칸에서 원하는 악보로 바꾸세요');
+        return;
+      }
+      var k = +b.closest('.pv-lk-more').getAttribute('data-k') + 1;
+      if (!seq[k]) return;
+      if (a === 'del') { seq.splice(k, 1); saveSeq(i, seq, '"' + x.title + '" 에서 악보를 뺐어요'); return; }
+      if (a === 'up') { var tmp = seq[k - 1]; seq[k - 1] = { id: seq[k].id, page: 1 }; seq[k] = { id: tmp.id, page: 1 }; saveSeq(i, seq, '"' + x.title + '" 의 악보 순서를 바꿨어요'); }
     });
+    /** 2026-12 — 콘티 순서로(또는 곡을 골라) 연 악보면, 다음 곡이 시작하기 전 페이지까지는 그 곡 */
+    function pinnedSongAt(pg) {
+      var fp = S.flowPin; if (!fp || fp.s !== S.sheetIdx) return -1;
+      var F = flowList(); if (!F) return -1;
+      var start = null;
+      F.list.forEach(function (e) { if (e.s === fp.s && e.song === fp.song && (start == null || e.p < start)) start = e.p; });
+      if (start == null || start > pg) return -1;
+      return F.list.some(function (e) { return e.s === fp.s && e.song !== fp.song && e.p > start && e.p <= pg; }) ? -1 : fp.song;
+    }
     function syncSongForPage() {
       if (S.applying || !S.doc || S.dead) return;
       var idx = resolveSong(sheets[S.sheetIdx], S.page);
+      var pin = pickSafe(function () { return pinnedSongAt(S.page); }, -1); if (pin >= 0) idx = pin;
       if (idx >= 0 && idx !== S.songIdx) setSong(idx, true);
       renderSongSel(); updateFormBadge();
     }
@@ -1856,8 +2142,8 @@
       if (!n) { toast('곡에 연결된 페이지가 없습니다. 페이지마다 위쪽 곡 칸에서 곡을 골라 주세요.', true); return; }
       var msg = '지금 정해 둔 페이지 ↔ 곡 연결대로, 곡마다 그 곡의 페이지만 잘라 곡별 PDF 로 만듭니다.\n\n' + names.join('\n') +
         '\n\n곡별 PDF 가 이 주 악보로 들어가고, 이 묶음 악보는 이 주 목록에서 빠집니다 (악보 저장소에는 「원본」으로 남습니다). 다시 저장하면 같은 곡 PDF 를 바꿉니다.';
-      if (opts.legacySplit) msg = '지금 정해 둔 페이지 ↔ 곡 연결대로, 곡마다 「그 곡 + 페이지 범위」로 저장합니다.\n\n' + names.join('\n') +
-        '\n\n다른 주 콘티로 곡을 가져가도 이 페이지 범위가 따라가 라이브 악보에서 자동으로 연결됩니다. 다시 저장하면 이전 저장을 바꿉니다.';      // 찬양방송팀 허브 — 묶음 PDF 는 그대로 두고 페이지 범위만 저장
+      if (HUB) msg = '지금 정해 둔 페이지 ↔ 곡 연결대로, 곡마다 「그 곡 + 페이지 범위」로 저장합니다.\n\n' + names.join('\n') +
+        '\n\n다른 주 콘티로 곡을 가져가도 이 페이지 범위가 따라가 라이브 악보에서 자동으로 연결됩니다. 다시 저장하면 이전 저장을 바꿉니다.';      // 허브 — 묶음 PDF 는 그대로 두고 페이지 범위만 저장
       var go = opts.confirmSplit ? opts.confirmSplit(msg) : root.confirm(msg);
       Promise.resolve(go).then(function (okGo) {
         if (!okGo) return;
@@ -1871,7 +2157,7 @@
           if (opts.onSplitDone) { try { opts.onSplitDone(res, first); } catch (e) {} }
         };
         var bad = function (e) { S.splitBusy = false; toast('저장하지 못했습니다: ' + ((e && e.message) || ''), true); };
-        if (opts.callServer && opts.legacySplit) {                // 찬양방송팀 허브 — 페이지 범위만 저장 (화면은 그대로 열어 둠)
+        if (opts.callServer && HUB) {                                    // 허브 — 페이지 범위만 저장 (화면은 그대로 열어 둠)
           opts.callServer('worshipSheetSplit', [opts.token, S.room, f.id, byIdx], function (res) {
             S.splitBusy = false;
             toast('곡별 악보로 저장했습니다 · ' + ((res && res.songs && res.songs.length) || names.length) + '곡 — 다음에 이 곡을 쓰면 그대로 따라옵니다.', false, 3200);
@@ -1967,6 +2253,8 @@
     /* ------------------------------------------------------------ 패널과 주고받는 통로 */
     var handlers = {};
     var P = {
+      /* 곡 정보 BPM → 숫자. 「100-180」 · 「100~180」 · 「약 72」 처럼 적혀 있어도 첫 숫자 (30~300 밖이면 0) */
+      bpmOf: function (s) { var v = s && typeof s === 'object' ? s.bpm : s, mm = /\d+(?:\.\d+)?/.exec(String(v == null ? '' : v)); var n = mm ? Math.round(+mm[0]) : 0; return n >= 30 && n <= 300 ? n : 0; },
       yt: function () { return ytCtl; }, cfgGet: cfgGet, cfgSet: cfgSet, cfgLayer: cfgLayer, canTeam: canTeam, saveSongInfo: saveSongInfo, songIdxOf: function (s) { return songs.indexOf(s); },
       el: el, opts: opts, songs: songs, sheets: sheets, tabs: [], toast: toast,
       on: function (n, fn) { (handlers[n] = handlers[n] || []).push(fn); return P; },
@@ -2043,10 +2331,16 @@
       if (!n) return to ? 'Key ' + to : '원래 키';
       return to ? to + ' (' + sg + ')' : sg + ' 반음';
     }
+    /** 위 막대용 짧은 표시 — 조 이름 + 옮긴 반음 (자리는 늘 같은 폭이라 눌러도 옆 단추가 밀리지 않음) */
+    function ksShort() {
+      var s = songs[S.songIdx], n = P.keyShift(), to = ksKey(s && s.key ? String(s.key).trim() : '', n), sg = n > 0 ? '+' + n : String(n).replace('-', '−');
+      return '<b>' + h(to || (n ? sg : '키')) + '</b>' + (n && to ? '<i>' + sg + '</i>' : '');
+    }
     function paintKs() {
       if (S.dead) return; var n = 0, t = '';
       try { n = P.keyShift(); t = ksText(); } catch (e) { t = 'Key'; }
-      el.querySelectorAll('.pv-kslbl').forEach(function (b) { b.textContent = t; b.classList.toggle('on', n !== 0); });
+      var sh = ''; try { sh = ksShort(); } catch (e) { sh = '<b>키</b>'; }
+      el.querySelectorAll('.pv-kslbl').forEach(function (b) { b.setAttribute('data-full', t); b.setAttribute('aria-label', '지금 키 ' + t); if (b.__h !== sh) { b.innerHTML = sh; b.__h = sh; } b.classList.toggle('on', n !== 0); });
       el.querySelectorAll('[data-a="ks-down"]').forEach(function (b) { b.disabled = n <= -6; });
       el.querySelectorAll('[data-a="ks-up"]').forEach(function (b) { b.disabled = n >= 6; });
       var sg0 = songs[S.songIdx], tk = teamKs(sg0), dirty = !!sg0 && canTeam() && !!S.room && n !== tk;      // V890 — 팀 키와 다르면 「저장」
@@ -2101,7 +2395,7 @@
         else ls('ks.' + nm, String(n));
       });
       paintKs();
-      if (changed && by) toast(YNHon.say(by) + ' ' + (changed.n ? '이 곡 키를 ' + ksKeyOf(changed.sg, changed.n) + ' 로 저장했습니다 — 코드를 바꿔 그립니다' : '이 곡을 원래 키로 되돌렸습니다'), false, 2600);
+      if (changed && by) toast(hon(by) + ' ' + (changed.n ? '이 곡 키를 ' + ksKeyOf(changed.sg, changed.n) + ' 로 저장했습니다 — 코드를 바꿔 그립니다' : '이 곡을 원래 키로 되돌렸습니다'), false, 2600);
     }
     function ksSave() {
       var sg = songs[S.songIdx]; if (!sg) return;
@@ -2125,6 +2419,7 @@
     var rt = null, an = null;
 
     /* ------------------------------------------------------------ 필기 엔진 연결 */
+    function accentHex() { try { var v = root.getComputedStyle(el).getPropertyValue('--ak-on').trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : ''; } catch (e) { return ''; } }
     var YA = root.YNAnno;
     /* 2026-11 Ark — 고급스러운 잉크 색 15가지 + 형광펜용 부드러운 색 7가지 (서버는 어떤 #rrggbb 든 받음) */
     var ARK_INK = [['#1b1b1f', '잉크 검정'], ['#4a4e57', '흑연'], ['#8a8178', '웜 그레이'], ['#1f2f5c', '네이비'], ['#4c6a9c', '슬레이트 블루'], ['#14596a', '딥 틸'], ['#2f5d3a', '포레스트'], ['#6b7a2e', '올리브'],
@@ -2134,7 +2429,7 @@
     var INK = ARK_INK.map(function (x) { return x[0]; }), HLC = ARK_HL.map(function (x) { return x[0]; });
     if (!YA) { toast('필기 도구를 불러오지 못했습니다. 새로고침해 주세요.', true); }
     an = YA ? YA.create({
-      host: box, canvas: annoCv, clipEl: stage, me: opts.me || '', canEdit: !!opts.canEdit, hlBlend: true,      // v10 — 형광펜은 악보 글자 "밑에" (굿노트 방식)
+      host: box, canvas: annoCv, clipEl: stage, me: opts.me || '', canEdit: !!opts.canEdit, hlBlend: true, shapeSnap: true, accent: accentHex(), onHoldEmpty: function (m) { P.emit('holdempty', m); },      // v10 — 형광펜은 악보 글자 "밑에" (굿노트 방식)
       penKind: ls('pk') === 'f' ? 'f' : 'b',                                                           // 2026-11 — 볼펜 · 만년필 (이 기기에 기억)
       sawPen: ls('sawpen') === '1', onPenSeen: function () { ls('sawpen', '1'); },                    // 이 기기에서 펜슬을 한 번 쓴 적이 있으면 처음부터 손가락 필기를 막음 (손바닥 방지) — 필기 탭의 "펜 입력"에서 바꿀 수 있음
       onToolSwap: function (to, from, via) { swapTool(to, via); },
@@ -2225,7 +2520,9 @@
     /* ---- 필기를 이 기기에도 저장 (안정화) ----
        악보를 열 때마다 서버 응답(실시간 8초 · 시트 읽기)을 기다리는 동안, 또 오프라인일 때 필기가 비어 보이던 문제:
        마지막으로 받은 필기를 기기에 저장해 두었다가 악보를 열자마자 먼저 보여 주고, 서버 응답이 오면 최신으로 바꿉니다. (서버 응답을 받기 전에는 서버로 저장하지 않으므로 덮어쓸 위험 없음) */
-    var ACACHE_KEY = 'yn.anno.cache.v1', ACACHE_MAX = 40;
+    // 2026-12-19 — 기기 저장은 사람마다 따로 (한 기기를 여러 분이 쓰면 앞사람의 「나만 보기」 필기가 잠깐 보이던 문제) · 예전 공용 저장은 지움
+    var ACACHE_KEY = 'yn.anno.cache.v2.' + (function (s) { var h = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); })((opts.me || '') + '|' + (HUB ? 'hub' : (opts.token || '').slice(0, 24))), ACACHE_MAX = 40;
+    try { root.localStorage.removeItem('yn.anno.cache.v1'); } catch (e) { /* 없음 */ }
     S.acApplied = {}; S.acT = 0;
     function acacheRead() { try { var o = JSON.parse(root.localStorage.getItem(ACACHE_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
     function acacheGet(file, sc) { var e = acacheRead()[file + '|' + sc]; return e && Array.isArray(e.team) && Array.isArray(e.mine) ? e : null; }
@@ -2429,7 +2726,7 @@
       var t = { online: '● 실시간 연결됨 — ' + (rt ? rt.peers.length : 0) + '명 접속 중', connecting: '○ 연결하는 중…', offline: '○ 연결이 끊겼습니다 (자동으로 다시 연결)', unavailable: '○ 혼자 보기 — 실시간을 쓸 수 없습니다', denied: '✕ 이 예배에 접속할 권한이 없습니다', idle: '○ 준비 중' }[st] || st;
       var x = '<div class="pv-rt-st ' + st + '">' + h(t) + '</div>';
       if (on) {
-        x += '<div class="pv-rt-sec"><b>' + YI('page') + ' 페이지 리드</b><small>' + (mine ? '내가 넘기는 악보 · 페이지 · 확대를 따라가기를 켠 사람들이 그대로 따라옵니다.' : lead ? h(root.YNHon ? root.YNHon.say(lead) : lead + ' 님이') + ' 리드 중입니다.' : '아직 리드하는 사람이 없습니다.') + '</small>' +
+        x += '<div class="pv-rt-sec"><b>' + YI('page') + ' 페이지 리드</b><small>' + (mine ? '내가 넘기는 악보 · 페이지 · 확대를 따라가기를 켠 사람들이 그대로 따라옵니다.' : lead ? h(hon(lead)) + ' 리드 중입니다.' : '아직 리드하는 사람이 없습니다.') + '</small>' +
           (can ? (mine ? '<button type="button" class="pv-btn2" data-r="release">리드 내려놓기</button>' : lead ? '<button type="button" class="pv-btn2 warn" data-r="force">리드 넘겨받기</button>' : '<button type="button" class="pv-btn2 primary" data-r="claim">📄 내가 페이지 리드하기</button>') : '<small>팀장 · 인도자만 리드할 수 있습니다.</small>') + '</div>';
         x += '<div class="pv-rt-sec pv-solo' + (S.manual ? ' on' : '') + '"><label class="pv-chk"><input type="checkbox" data-r="solo"' + (S.manual ? ' checked' : '') + '> <b>🔒 혼자 보기 — 남의 정보 안 받기</b></label><small>켜면 다른 사람이 넘기는 페이지 · 바꾸는 BPM · 콜아웃 깜빡임 · 곡 정보 · 페이지↔곡 연결이 내 화면을 바꾸지 않아요.' + (mine ? ' 내 넘김도 팀에 보내지 않아요.' : '') + ' (팀 필기는 그대로 보여요)</small>' +
           (!S.follow && lead && !mine ? '<button type="button" class="pv-btn2" data-r="now">리드 화면으로 한 번만 가기</button>' : '') + '</div>';
@@ -2546,7 +2843,7 @@
       rt.on('nav', function (n) { applyNav(n, false); });
       rt.on('leader', function (m) { if (m && m.reason !== 'left') S.hadLead = !!(m.name && rt.me && m.name === rt.me.name);
         if (rt.isLeader) sendNav();
-        else if (m && m.name && m.reason === 'takeover') toast((root.YNHon ? root.YNHon.say(m.name) : m.name + ' 님이') + ' 페이지 컨트롤을 넘겨받았습니다.');
+        else if (m && m.name && m.reason === 'takeover') toast(hon(m.name) + ' 페이지 컨트롤을 넘겨받았습니다.');
         else if (m && !m.name && m.reason === 'left') toast('페이지 컨트롤이 나갔습니다.');
         renderChips();
       });
@@ -2556,13 +2853,14 @@
         toast('보내지 못한 필기가 있습니다: ' + r.error.message, true); P.emit('sync');
       });
       rt.on('clicker', function (m) { if (m && m.reason !== 'left') S.hadClick = !!(m.name && rt.me && m.name === rt.me.name);
-        if (m && m.name && m.reason === 'takeover' && !rt.isClicker) toast((root.YNHon ? root.YNHon.say(m.name) : m.name + ' 님이') + ' 클릭 컨트롤을 넘겨받았습니다.');
+        if (m && m.name && m.reason === 'takeover' && !rt.isClicker) toast(hon(m.name) + ' 클릭 컨트롤을 넘겨받았습니다.');
         else if (m && !m.name && m.reason === 'left') toast('클릭 컨트롤이 나갔습니다.');
       });
       rt.on('cue', function (c) { P.emit('cue', c); });
       rt.on('lead', function (st) { P.emit('lead', st); });                          // V842 — 리드의 BPM · 송폼 위치 (화면만)
       rt.on('cfg', onRemoteCfg);
-      rt.on('song', function (m) { if (m && m.cid !== S.cid) applySongPatch(m.kind, m.seq, m.patch, m.by, true); });
+      rt.on('bpm:note', function (m) { if (m) P.emit('bpmnote', m); });
+      rt.on('song', function (m) { if (m && m.cid !== S.cid) applySongPatch(m.kind, m.seq, m.patch, m.by, true, m.title); });
       rt.on('songs:changed', function () { refetchSongs(); });
       rt.on('state', function (st) { if (st === 'online' && S.cfgLoaded && S.wasOffline) { loadCfg(); refetchSongs(); } S.wasOffline = st === 'offline'; });      // v9.13 — 끊긴 동안 올라온 · 바뀐 악보도 다시 받아 옴
       rt.on('anno:add', function (m) { if (m.file !== fileId() || scopes().indexOf(m.scope) < 0) return; S.scopeOf[m.item.id] = m.scope; an.remoteAdd('team', m.item); });
@@ -2610,6 +2908,8 @@
     }
     /* 음표 도구 = 기호 도구에 음표 · 쉼표 팔레트 (필기 저장 형식은 기호와 같음) */
     function toolOn(t) { return t === 'note' ? S.tool === 'sym' : S.tool === t; }
+    /** 필기를 처음 켤 때 한 번 — 지금 쓰는 것을 누가 보는지 */
+    function layerHint() { if (S.layerTold) return ''; S.layerTold = true; return S.layer === 'mine' || onMineSheetSafe() ? '🔒 「나만 보기」 — 지금 쓰는 필기는 나에게만 보여요' : '「팀에 보이기」 — 지금 쓰는 필기는 팀 모두에게 바로 보여요'; }
     function setTool(t, fromAnno, quiet) {
       if (S.worship && t !== 'none') { if (!quiet) toast('예배 모드에서는 필기 · 편집이 잠겨 있어요 (위의 자물쇠를 두 번 눌러 끄기)', false, 2400); if (fromAnno) { try { an.setTool('none'); } catch (e) {} } return; }      // V871
       if (t === 'chord') t = 'text';                                                     // v10 — 코드 도구는 글자 도구로 (예전 단축키 · 기억도 그대로 동작)
@@ -2626,7 +2926,7 @@
       if (t === 'pen') an.setWidth(slotSizes('pen')[S.sizeIdx]); else if (t === 'hl') an.setWidth(slotSizes('hl')[S.sizeIdx]); else if (t === 'white') an.setWidth(slotSizes('white')[S.sizeIdx]);
       if (fromAnno) { S.symOpen = false; renderTools(); renderSymPop(); P.emit('tool', t); return; }    // v6 — 필기 도구가 스스로 선택·이동으로 바꿈 (지금 누르고 있는 동작은 그대로 이어짐)
       applySize(); S.symOpen = t === 'sym'; renderTools(); renderSymPop(); P.emit('tool', t);
-      var hint = { white: '흰 지우개: 악보의 지우고 싶은 부분을 하얗게 칠해 가립니다. (필기라서 지우개 · 되돌리기로 다시 보이게 할 수 있어요)', pen: '펜: 손가락 · 펜 · 마우스로 그립니다.', hl: '형광펜: 문지르면 반투명하게 칠해집니다.', text: '글자 · 코드: 악보를 눌러 씁니다. 색 · 글꼴 · 바탕 · 테두리는 색 단추(●)에서. 쓴 글자를 다시 누르면 고칠 수 있습니다.', sym: '기호 · 음표: 팔레트에서 고르고 악보를 눌러 찍습니다. 팔레트 위쪽 막대를 끌어 옮기고, ▾ 로 접을 수 있어요.', lasso: '올가미: 악보 위에 고리를 그리면 그 안의 펜 · 형광펜 · 글자 · 기호 · 라벨이 한꺼번에 골라집니다. 끌어서 옮기고, 모서리 손잡이로 크기를 바꾸고, ✕ 로 지웁니다. (↶ 로 되돌리기)', select: '선택·이동: 글자 · 코드 · 기호 · 송폼 라벨을 눌러 선택한 뒤, 끌어서 원하는 자리로 옮기세요. 아래에서 크기 · 글꼴을 바꾸거나 지울 수 있습니다.', eraser: '지우개: 지울 필기를 문지르세요. (내가 쓴 것만 지워집니다)', fbox: '송폼 라벨: 위 칸에서 V · C · P · B · Int 같은 이름표를 고른 뒤, 악보의 원하는 자리를 누르면 그 글자가 바로 붙습니다. (누른 채 끌면 자리를 맞출 수 있고, 잘못 붙였으면 선택·이동 도구로 옮기거나 지울 수 있습니다)' }[t];
+      var hint = { pen: layerHint(), text: '악보를 눌러 쓰세요 — 쓴 글자를 다시 누르면 고칠 수 있어요', sym: '기호 · 음표: 팔레트에서 고르고 악보를 눌러 찍습니다. 팔레트 위쪽 막대를 끌어 옮기고, ▾ 로 접을 수 있어요.', fbox: '송폼 라벨: 위 칸에서 V · C · P · B · Int 같은 이름표를 고른 뒤, 악보의 원하는 자리를 누르면 그 글자가 바로 붙습니다. (누른 채 끌면 자리를 맞출 수 있고, 잘못 붙였으면 선택·이동 도구로 옮기거나 지울 수 있습니다)' }[t];      // 2026-12-22 — 나머지 도구의 안내는 도구 줄 오른쪽에 한 줄로 (악보를 가리지 않게)
       if (hint && !quiet) toast(hint, false, 2600);
     }
     /* 2026-10-31 — 팀으로 잘못 쓴 내 필기 → 나만 보기 */
@@ -2657,7 +2957,7 @@
         return '<div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span style="flex:1;min-width:0">' + h(x.by || '이름 없음') + (x.me ? ' <small style="opacity:.7">(나)</small>' : '') + ' · ' + x.n + '개</span>' +
           (x.can ? '<button type="button" data-by="' + h(x.by) + '">나만 보기로</button>' : '<small style="opacity:.7">팀장 · 인도자만</small>') + '</div>';
       }).join('') : '<span class="sub">이 악보에는 팀 필기가 없어요.</span>';
-      tmEl.innerHTML = '<b>' + I('lock') + ' 팀 필기 → 나만 보기</b><span class="sub">이 악보(모든 쪽)의 팀 필기를 쓴 사람별로 보여요. 옮기면 팀 화면 · 인쇄용 PDF 에서 빠지고 그 필기를 쓴 사람에게만 보여요. (내 것은 ↶ 로 되돌릴 수 있어요)</span>' + rows +
+      tmEl.innerHTML = '<b>' + I('lock') + ' 팀 필기 → 나만 보기</b><span class="sub">이 악보(모든 페이지)의 팀 필기를 쓴 사람별로 보여요. 옮기면 팀 화면 · 인쇄용 PDF 에서 빠지고 그 필기를 쓴 사람에게만 보여요. (내 것은 ↶ 로 되돌릴 수 있어요)</span>' + rows +
         '<div class="row"><button type="button" data-k="x">닫기</button></div>';
     }
     /** 다른 분이 쓴 팀 필기 → 그분의 「나만 보기」 (팀 필기를 고칠 수 있는 분만 · 서버가 그분 층에 더한 뒤 팀에서 뺌) */
@@ -2700,53 +3000,51 @@
       else toast(r.skipped ? '다른 분이 쓴 필기는 옮길 수 없어요 — 내가 쓴 팀 필기만 옮겨져요.' : '옮길 내 팀 필기가 없어요.', true, 2400);
       renderTools();
     }
+    /* 2026-12-22 — 필기 도구 줄 다시 정리
+       · 맨 앞: 「나만 보기 | 팀에 보이기」 (지금 쓰는 필기를 누가 보는지 늘 보이게)
+       · 그다음 도구 · 되돌리기, 그 오른쪽(좁으면 둘째 줄)에는 "지금 도구에 필요한 것만" — 이동 · 지우개에는 색이 안 나옴
+       · 색은 자주 쓰는 5개 + 전체 색 단추. 필기가 붙는 곳 · 현재 페이지 지우기는 「⋯」 안으로 */
+    var QUICK_INK = ['#1b1b1f', '#d23c3c', '#4c6a9c', '#2f5d3a', '#c08a2b'], QUICK_HL = HLC.slice(0, 5);
+    function layerSeg() {
+      if (opts.readOnly) return '';
+      var mineSheet = onMineSheet(), m = S.layer === 'mine' || mineSheet;
+      return '<div class="lt-seg' + (m ? ' mine' : ' team') + '" role="group" aria-label="지금 쓰는 필기를 누가 볼까요">' +
+        '<button type="button" class="lt-ly" data-ly="mine" aria-pressed="' + m + '" title="지금부터 쓰는 필기는 나에게만 보여요">' + I('lock') + '<span>나만 보기</span></button>' +
+        '<button type="button" class="lt-ly" data-ly="team" aria-pressed="' + !m + '"' + (mineSheet ? ' disabled' : '') + ' title="지금부터 쓰는 필기는 팀 모두의 화면에 바로 보여요">' + I('together') + '<span>팀에 보이기</span></button></div>';
+    }
     function renderTools() {
       var ae = doc.activeElement;
       if (ae && ae.tagName === 'INPUT' && (ae.type === 'range' || ae.type === 'number') && toolsEl.contains(ae)) { S.toolsDirty = true; return; }          // 숫자칸에 직접 치는 중에는 다시 그리지 않음
       S.toolsDirty = false;
-      var st = an.state ? an.state() : {}, hl = S.tool === 'hl', cols = hl ? HLC : INK;
-      var sel = S.tool === 'select' && an.selected ? an.selected() : null;
-      var txt = S.tool === 'text' || S.tool === 'chord' || S.tool === 'sym' || !!(sel && (sel.t === 'text' || sel.t === 'sym' || sel.t === 'fbox')), isSym = S.tool === 'sym' || !!(sel && sel.t === 'sym');
-      var fsz = sel ? (sel.sz || (sel.t === 'fbox' ? 0.028 : sel.t === 'sym' ? 0.032 : 0.024)) : isSym ? (st.symSize || 0.032) : (st.textSize || 0.024);
-      var fontVal = sel ? (sel.f || 'sans') : S.font, showFont = !sel || sel.t === 'text';
-      var rng = sel && sel.t === 'fbox' ? [8, 60] : isSym ? [12, 120] : [12, 80];
+      var st = an.state ? an.state() : {}, t = S.tool, ed = an.editing ? an.editing() : null;
+      var sel = t === 'select' && an.selected ? an.selected() : null, sk = sel ? sel.t : '';
+      var hl = sel ? sk === 'hl' : t === 'hl', isText = sel ? sk === 'text' : t === 'text', isMark = sel ? (sk === 'sym' || sk === 'fbox') : (t === 'sym' || t === 'fbox');
       var lock = sel && !sel.canModify ? ' disabled' : '';
-      /* v10 — 글꼴 · 크기 · 바탕 · 테두리는 색 · 굵기 창(색 단추)으로 옮겼습니다 — 작은 화면에서 도구 막대 밖으로 잘리던 문제 */
-      void fontVal; void showFont; void rng; void fsz;
-      var fontRow = !sel ? '' : '<div class="pv-tg pv-fontrow">' +
-        (sel ? '<button type="button" class="pv-tool sm pv-del" data-a="delsel" title="선택한 것 지우기 (Delete)"' + lock + '><span class="ic">' + I('trash') + '</span><span class="nm">지우기</span></button>' : '') + toMineBtn('sel') + '</div>';
-      if (S.tool === 'select' && !sel) fontRow = '<div class="pv-tg pv-selhint">글자 · 코드 · 기호 · 송폼 라벨 · 펜 획을 눌러 선택하세요. 선택한 뒤 끌면 옮겨지고, 쓴 사람이 보입니다.</div>' + (toMineBtn('all') ? '<div class="pv-tg">' + toMineBtn('all') + '</div>' : '');
-      if (S.tool === 'lasso') {                                                       // v9.16 — 올가미: 고른 개수 · 함께 지우기
-        var nL = an.lassoCount ? an.lassoCount() : 0;
-        fontRow = nL ? '<div class="pv-tg pv-lassorow"><span class="pv-lassocount">' + nL + '개 선택</span><button type="button" class="pv-tool sm pv-del" data-a="lassodel" title="고른 필기 모두 지우기 (Delete)"><span class="ic">' + I('trash') + '</span><span class="nm">지우기</span></button>' + toMineBtn('lasso') + '<button type="button" class="pv-tool sm" data-a="lassooff" title="선택 해제 (Esc)"><span class="ic">' + I('close') + '</span><span class="nm">해제</span></button></div>'
-          : '<div class="pv-tg pv-selhint">악보 위에 고리를 그려 그 안의 필기를 한꺼번에 고르세요. 고른 뒤 끌면 옮겨지고, 모서리 손잡이로 크기, ✕ 로 지웁니다.</div>';
+      var fsz = ed ? ed.sz : curFsz(), fontVal = ed ? ed.f : sel ? (sel.f || 'sans') : S.font;
+      /* 색 */
+      var quick = hl ? QUICK_HL : QUICK_INK, all = hl ? HLC : INK, curCol = ed ? ed.c : sel && sel.c ? sel.c : S.curColor;
+      if (!sel && !ed && t !== 'white' && !S.colPicked && all.indexOf(String(curCol || '').toLowerCase()) < 0 && (t === 'pen' || t === 'hl' || t === 'text' || t === 'sym')) {      // 늘 고른 색이 하나 보이게 (예전 색이면 첫 색으로)
+        curCol = S.curColor = all[0]; if (hl) { an.setHlColor(curCol); S.hlSel = curCol; } else { an.setColor(curCol); S.penSel = curCol; }
       }
-      /* 복사 · 붙여넣기 — 선택한 것을 복사하고, 복사해 둔 것이 있으면 어느 페이지에서든 붙여넣기 (키보드: Ctrl/⌘+C · V · D) */
-      var canClip = !opts.readOnly && an.copySelected, hasClip = canClip && an.hasClip();
-      var clipRow = !canClip || (!sel && !(hasClip && S.tool !== 'none')) ? '' : '<div class="pv-tg pv-cliprow">' +
-        (sel ? '<button type="button" class="pv-tool sm" data-a="copysel" title="선택한 것 복사 (Ctrl/⌘+C)"><span class="ic">' + I('copy') + '</span><span class="nm">복사</span></button>' : '') +
-        (hasClip ? '<button type="button" class="pv-tool sm" data-a="paste" title="붙여넣기 (Ctrl/⌘+V)"><span class="ic">' + I('paste') + '</span><span class="nm">붙여넣기</span></button>' : '') + '</div>';
-      var curCol = sel && sel.c ? sel.c : S.curColor;
-      if (!sel && S.tool !== 'white' && !S.colPicked && cols.indexOf(String(curCol || '').toLowerCase()) < 0) {             // 2026-11 Ark — 늘 고른 색이 하나 보이게 (예전 색이면 첫 색으로)
-        curCol = S.curColor = cols[0]; if (hl) { an.setHlColor(curCol); S.hlSel = curCol; } else { an.setColor(curCol); if (S.tool !== 'chord' && S.tool !== 'fbox') S.penSel = curCol; }
-      }
-      /* 2026-11 Ark — 글자 도구: 글꼴(이름을 그 글꼴로) · 크기를 도구 줄에서 바로 */
-      var akFont = !(S.tool === 'text' && !sel) || !YA || !YA.FONT_KEYS ? '' : '<div class="pv-tg ak-fsz" role="group" aria-label="글자 크기"><button type="button" class="pv-tool sm" data-step="-2" aria-label="글자 작게">A−</button><b class="ak-fszv">' + Math.round(fsz * 1000) + '</b><button type="button" class="pv-tool sm" data-step="2" aria-label="글자 크게">A+</button></div><div class="pv-tg ak-fontrow" role="group" aria-label="글꼴">' + YA.FONT_KEYS.map(function (k) {
-          try { if (YA.fontReady) YA.fontReady(k); } catch (e) { /* 글꼴 받기는 덤 */ }
-          var nm = String((YA.FONT_NAMES || {})[k] || k).replace(/\s*\(.*\)$/, '');
-          return '<button type="button" class="ak-font' + (S.font === k ? ' on' : '') + '" data-akfont="' + k + '" aria-pressed="' + (S.font === k) + '" style="--akf:' + h((YA.FONTS || {})[k] || 'inherit') + '">' + h(nm) + '</button>';
-        }).join('') + '</div>';
-      var colRow = (S.tool === 'select' && !sel) || S.tool === 'white' || S.tool === 'lasso' ? '' : '<div class="pv-tg pv-colors pv-sec">' + cols.map(function (c) { var nm = ARK_NAME[c] || (YA.COLOR_NAMES && YA.COLOR_NAMES[c]) || c; return '<button class="pv-col' + (c === curCol ? ' on' : '') + (c === '#ffffff' ? ' white' : '') + '" data-color="' + c + '" style="--c:' + c + '" title="' + nm + '" aria-label="색 ' + nm + '" aria-pressed="' + (c === curCol) + '"' + lock + '></button>'; }).join('') + '</div>';
-      /* 2026-11 — 펜 종류 (굿노트처럼): 볼펜 = 굵기 거의 일정 · 또렷 / 만년필 = 누르는 힘 따라 굵기가 변하고 끝이 가늘게 */
+      var hasCol = sel ? true : (t === 'pen' || t === 'hl' || t === 'text' || t === 'sym' || t === 'fbox');
+      var colRow = !hasCol ? '' : '<div class="pv-tg pv-colors">' + quick.map(function (c) { var nm = ARK_NAME[c] || (YA.COLOR_NAMES && YA.COLOR_NAMES[c]) || c, on = c === String(curCol || '').toLowerCase(); return '<button type="button" class="pv-col' + (on ? ' on' : '') + '" data-color="' + c + '" style="--c:' + c + '" title="' + nm + '" aria-label="색 ' + nm + '" aria-pressed="' + on + '"' + lock + '></button>'; }).join('') + '</div>';
+      var styleRow = hasCol || t === 'white' ? styleBtnHtml() : '';
+      /* 굵기 (펜 · 형광펜 · 흰 지우개) / 크기 A− A+ (글자 · 기호 · 라벨) */
+      var sizeRow = !sel && (t === 'pen' || t === 'hl' || t === 'white') ? '<div class="pv-tg pv-sizes">' + [0, 1, 2].map(function (i) { var k = sizeKey(), sv = slotSizes(k), on = S.sizeIdx === i; return '<button type="button" class="pv-size' + (on ? ' on' : '') + '" data-size="' + i + '" aria-pressed="' + on + '" title="굵기 ' + (i + 1) + (SZ_RANGE[k] ? ' — 한 번 더 누르면 굵기 조절' : '') + '"><i style="--s:' + slotDot(k, sv[i], i) + 'px"></i></button>'; }).join('') +
+          (SZ_RANGE[sizeKey()] && S.szEdit >= 0 ? (function () { var k = sizeKey(), rr = SZ_RANGE[k], v = slotSizes(k)[S.szEdit]; return '<div class="pv-szpop" role="group" aria-label="굵기 ' + (S.szEdit + 1) + ' 조절"><span>굵기 ' + (S.szEdit + 1) + '</span><input type="range" data-szr min="' + rr[0] + '" max="' + rr[1] + '" step="' + (k === 'pen' ? 0.0002 : 0.001) + '" value="' + v + '" aria-label="굵기"><i class="pv-szprev" style="--s:' + slotDot(k, v, S.szEdit) + 'px"></i><button type="button" class="pv-szok" data-a="szok">완료</button></div>'; })() : '') + '</div>' : '';
+      var fszRow = isText || isMark ? '<div class="pv-tg ak-fsz" role="group" aria-label="크기"><button type="button" class="pv-tool sm" data-step="-2" aria-label="작게"' + lock + '>A−</button><b class="ak-fszv">' + Math.round(fsz * 1000) + '</b><button type="button" class="pv-tool sm" data-step="2" aria-label="크게"' + lock + '>A+</button></div>' : '';
+      var fontRow = isText ? '<div class="pv-tg"><button type="button" class="ak-font lt-font" data-a="style" aria-haspopup="dialog" title="글꼴 · 바탕 · 테두리" style="--akf:' + h((YA.FONTS || {})[fontVal] || 'inherit') + '"' + lock + '>' + h(String((YA.FONT_NAMES || {})[fontVal] || '글꼴').replace(/\s*\(.*\)$/, '')) + '</button></div>' : '';
+      if (isText) { try { if (YA.fontReady) YA.fontReady(fontVal); } catch (e) { /* 글꼴 받기는 덤 */ } }
+      /* 펜 종류: 볼펜 = 굵기 거의 일정 / 만년필 = 누르는 힘 따라 굵기가 변함 */
       var pkNow = an && an.penKind ? an.penKind() : 'b';
-      var pkRow = S.tool !== 'pen' || sel ? '' : '<div class="pv-tg ak-pkrow" role="group" aria-label="펜 종류">' +
+      var pkRow = t !== 'pen' ? '' : '<div class="pv-tg ak-pkrow" role="group" aria-label="펜 종류">' +
         [['b', '볼펜', '굵기가 거의 일정 — 코드 · 숫자 · 송폼처럼 또렷하게'], ['f', '만년필', '누르는 힘에 따라 굵기가 변하고 끝이 가늘게 빠짐 — 메모 · 화살표']].map(function (x) {
           return '<button type="button" class="ak-pk' + (pkNow === x[0] ? ' on' : '') + '" data-pk="' + x[0] + '" aria-pressed="' + (pkNow === x[0]) + '" title="' + x[2] + '">' + x[1] + '</button>';
         }).join('') + '</div>';
-      var fbRow = S.tool !== 'fbox' ? '' : (function () {
+      var fbRow = t !== 'fbox' ? '' : (function () {
         /* 지금 곡의 송폼에 있는 칸(V4 · PC2 · KeyUp …)을 앞에 모두, 그 뒤에 기본 라벨 중 없는 것 — 서버가 받는 모양(영문 · 숫자 · 한글 8자)만 */
         var mine = [], seen = {};
-        formTokens(songs[S.songIdx]).forEach(function (t) { var k = String(t.k || ''); if (/^[A-Za-z0-9\u3131-\uD7A3()]{1,8}$/.test(k) && !seen[k]) { seen[k] = 1; mine.push(k); } });
+        formTokens(songs[S.songIdx]).forEach(function (x) { var k = String(x.k || ''); if (/^[A-Za-z0-9\u3131-\uD7A3()]{1,8}$/.test(k) && !seen[k]) { seen[k] = 1; mine.push(k); } });
         var rest = YA.FBOX_TAGS.filter(function (k) { return !seen[k]; });
         var btn = function (k, fm) {
           var inf = root.YNForm && root.YNForm.info ? root.YNForm.info(k) : null, nm = YA.FBOX_NAMES[k] || (inf && inf.ko) || k;
@@ -2755,26 +3053,26 @@
         return '<div class="pv-tg pv-fbrow" role="group" aria-label="송폼 라벨">' + mine.map(function (k) { return btn(k, true); }).join('') +
           (mine.length && rest.length ? '<i class="pv-fbsep" aria-hidden="true"></i>' : '') + rest.map(function (k) { return btn(k, false); }).join('') + '</div>';
       })();
-      toolsEl.innerHTML =
-        '<button type="button" class="pv-dk" data-a="dockhide" title="도구 접기" aria-label="도구 접기"><span class="ic">' + I('up') + '</span><span class="nm">접기</span></button>' +
-        '<div class="pv-tg">' + TOOLS.map(function (t) { var on = toolOn(t.t); return '<button class="pv-tool' + (on ? ' on' : '') + '" data-tool="' + t.t + '" title="' + t.n + '" aria-pressed="' + on + '"><span class="ic">' + I(t.ic) + '</span><span class="nm">' + t.n + '</span></button>'; }).join('') + '</div>' +
-        styleBtnHtml() +
-        colRow + akFont + pkRow +
-        fontRow + clipRow +
-        fbRow +
-        (S.tool === 'select' || S.tool === 'lasso' ? '' : '<div class="pv-tg pv-sizes pv-sec">' + [0, 1, 2].map(function (i) { var k = sizeKey(), sv = slotSizes(k); return '<button class="pv-size' + (S.sizeIdx === i && !S.fsz[k] ? ' on' : '') + '" data-size="' + i + '" title="' + (txt ? '크기 ' : '굵기 ') + (i + 1) + (SZ_RANGE[k] ? ' — 한 번 더 누르면 굵기 조절' : '') + '"><i style="--s:' + slotDot(k, sv[i], i) + 'px"></i></button>'; }).join('') +
-          (SZ_RANGE[sizeKey()] && S.szEdit >= 0 ? (function () { var k = sizeKey(), r = SZ_RANGE[k], v = slotSizes(k)[S.szEdit]; return '<div class="pv-szpop" role="group" aria-label="굵기 ' + (S.szEdit + 1) + ' 조절"><span>굵기 ' + (S.szEdit + 1) + '</span><input type="range" data-szr min="' + r[0] + '" max="' + r[1] + '" step="' + (k === 'pen' ? 0.0002 : 0.001) + '" value="' + v + '" aria-label="굵기"><i class="pv-szprev" style="--s:' + slotDot(k, v, S.szEdit) + 'px"></i><button type="button" class="pv-szok" data-a="szok">완료</button></div>'; })() : '') + '</div>') +
-        '<div class="pv-tg"><button class="pv-tool sm" data-a="undo" title="되돌리기 (Ctrl+Z)"' + (st.canUndo ? '' : ' disabled') + '><span class="ic">' + I('undo') + '</span><span class="nm">취소</span></button>' +
-          '<button class="pv-tool sm" data-a="redo" title="다시 (Ctrl+Shift+Z)"' + (st.canRedo ? '' : ' disabled') + '><span class="ic">' + I('redo') + '</span><span class="nm">다시</span></button>' +
-          '<button class="pv-tool sm pv-sec" data-a="clearpg" title="현재 페이지에 내가 쓴 필기 지우기"><span class="ic">' + I('trash') + '</span><span class="nm">현재 페이지</span></button></div>' +
-        '<button type="button" class="pv-dk" data-a="dockmore" aria-pressed="' + (S.dockMore ? 'true' : 'false') + '" aria-expanded="' + (S.dockMore ? 'true' : 'false') + '" title="더 보기 — 색 · 굵기 · 글꼴" aria-label="더 보기"><span class="ic">' + I('more') + '</span><span class="nm">더 보기</span></button>' +
-        '<div class="pv-tg pv-pills pv-sec"><label class="pv-mineonly' + (S.layer === 'mine' ? ' on' : '') + '" title="체크하면 나에게만 보입니다. 체크하지 않으면(기본) 팀 모두의 화면에 실시간으로 나타납니다."><input type="checkbox" data-a="mineonly"' + (S.layer === 'mine' ? ' checked' : '') + '><span>나만 보기</span></label>' +
-          '<button class="pv-pill scope" data-a="scope" title="필기가 어디에 붙나요? (눌러서 바꾸기)">' + (S.scope === 'date' && S.room ? I('calendar') + '이 날짜만' : I('pin') + '곡에 계속') + '</button></div>';
+      /* 고르기 도구: 고른 것이 없으면 한 줄 안내 · 있으면 악보 위 작은 메뉴(liveplus.js)와 함께 여기에도 지우기 · 복사 */
+      var nL = t === 'lasso' && an.lassoCount ? an.lassoCount() : 0, canClip = !opts.readOnly && an.copySelected, hasClip = canClip && an.hasClip(), act = '';
+      var tb = function (a, ic, nm, title, cls) { return '<button type="button" class="pv-tool sm' + (cls || '') + '" data-a="' + a + '" title="' + title + '"><span class="ic">' + I(ic) + '</span><span class="nm">' + nm + '</span></button>'; };
+      if (sel || nL) act = (nL ? '<div class="pv-tg pv-lassorow"><span class="pv-lassocount">' + nL + '개 선택</span></div>' : '') + (hasClip ? '<div class="pv-tg pv-cliprow">' + tb('paste', 'paste', '붙여넣기', '붙여넣기 (Ctrl/⌘+V)') + '</div>' : '');      // 복사 · 복제 · 지우기 · 나만/팀은 고른 필기 바로 위 메뉴에 (liveplus.js)
+      else if (t === 'select' || t === 'lasso') act = (hasClip ? '<div class="pv-tg pv-cliprow">' + tb('paste', 'paste', '붙여넣기', '붙여넣기 (Ctrl/⌘+V)') + '</div>' : '') + '<div class="pv-tg pv-selhint">' + (t === 'select' ? '필기를 눌러 고르세요 — 끌면 옮겨지고, 글자는 한 번 더 누르면 고쳐요' : '고리를 그려 여러 필기를 한꺼번에 고르세요') + '</div>' + (t === 'select' ? '<div class="pv-tg">' + toMineBtn('all') + '</div>' : '');
+      else if (t === 'none') act = '<div class="pv-tg pv-selhint">화면 이동 — 필기되지 않아요</div>';
+      else if (t === 'eraser') act = '<div class="pv-tg pv-selhint">문질러서 지우기</div>';
+      else if (t === 'white') act = '<div class="pv-tg pv-selhint">악보를 하얗게 가리기</div>';
+      toolsEl.innerHTML = '<div class="lt-main">' + layerSeg() +
+        '<div class="pv-tg lt-tools">' + TOOLS.map(function (x) { var on = toolOn(x.t); return '<button type="button" class="pv-tool' + (on ? ' on' : '') + '" data-tool="' + x.t + '" title="' + x.n + '" aria-label="' + x.n + '" aria-pressed="' + on + '"><span class="ic">' + I(x.ic) + '</span><span class="nm">' + x.n + '</span></button>'; }).join('') + '</div>' +
+        '<div class="pv-tg lt-undo"><button type="button" class="pv-tool sm" data-a="undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"' + (st.canUndo ? '' : ' disabled') + '><span class="ic">' + I('undo') + '</span><span class="nm">취소</span></button>' +
+          '<button type="button" class="pv-tool sm" data-a="redo" title="다시 (Ctrl+Shift+Z)" aria-label="다시 하기"' + (st.canRedo ? '' : ' disabled') + '><span class="ic">' + I('redo') + '</span><span class="nm">다시</span></button></div></div>' +
+        '<div class="lt-ctx" data-t="' + t + '">' + colRow + styleRow + sizeRow + pkRow + fszRow + fontRow + fbRow + act + '</div>' +
+        '<button type="button" class="pv-tool sm lt-more' + (S.scope === 'date' && S.room ? ' date' : '') + '" data-a="toolmore" aria-haspopup="menu" title="필기 설정 — 붙는 곳 · 현재 페이지 지우기" aria-label="필기 설정"><span class="ic">' + I('more') + '</span></button>';
       try { P.emit('toolsrender', toolsEl); } catch (e) { /* 라이브 컨트롤이 안 붙어도 도구는 그대로 */ }
       updStyleUi();
     }
     toolsEl.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button') : null; if (!b || b.disabled) return;
+      if (b.dataset.ly) { if (b.dataset.ly !== S.layer) { setLayer(b.dataset.ly, true); toast(b.dataset.ly === 'mine' ? '🔒 이제부터 쓰는 필기는 나에게만 보여요' : '이제부터 쓰는 필기는 팀 모두에게 보여요', false, 1800); } return; }
       if (b.dataset.akfont) { S.font = b.dataset.akfont; ls('font', S.font); an.setFont(S.font); renderTools(); if (an.focusEditor) an.focusEditor(); return; }
       if (b.dataset.pk) { if (an && an.setPenKind) ls('pk', an.setPenKind(b.dataset.pk)); renderTools(); return; }
       if (b.dataset.fbtag) { S.fboxTag = b.dataset.fbtag; an.setFboxTag(S.fboxTag); ls('fbtag', S.fboxTag); renderTools(); return; }
@@ -2791,6 +3089,7 @@
       if (b.dataset.a === 'szok') { S.szEdit = -1; renderTools(); return; }
       var a = b.dataset.a;
       if (a === 'style') { if (TP.pop) TP.pop.toggle(b); return; }
+      if (a === 'toolmore') { if (P.toolMore) P.toolMore(b); return; }
       if (a === 'dockhide') { setTools(false, true); return; }
       if (a === 'dockmore') { setDockMore(!S.dockMore, true); return; }
       if (a === 'undo') { an.undo(); renderTools(); } else if (a === 'redo') { an.redo(); renderTools(); }
@@ -2826,8 +3125,9 @@
       var nv = parseInt(t.value, 10); if (isFinite(nv) && nv >= (+t.min || 1) && nv <= (+t.max || 999)) setFsz(nv / 1000, true);      // 숫자를 치는 도중에도 바로 반영
     });
     /* 글자 크기 — 숫자칸 + ▲▼ (1 단위). 선택·이동 도구에서는 선택한 항목에, 나머지는 새로 쓸 글자 · 기호 크기에 적용 */
-    function fszRange() { var sel = S.tool === 'select' && an.selected ? an.selected() : null; return sel && sel.t === 'fbox' ? [0.008, 0.06] : (S.tool === 'sym' || (sel && sel.t === 'sym')) ? [0.012, 0.12] : [0.012, 0.08]; }
+    function fszRange() { if (an.editing && an.editing()) return [0.012, 0.08]; var sel = S.tool === 'select' && an.selected ? an.selected() : null; return sel && sel.t === 'fbox' ? [0.008, 0.06] : (S.tool === 'sym' || (sel && sel.t === 'sym')) ? [0.012, 0.12] : [0.012, 0.08]; }
     function curFsz() {
+      var ed0 = an.editing ? an.editing() : null; if (ed0) return ed0.sz;
       var sel = S.tool === 'select' && an.selected ? an.selected() : null, st = an.state();
       return sel ? (sel.sz || (sel.t === 'fbox' ? 0.028 : sel.t === 'sym' ? 0.032 : 0.024)) : S.tool === 'sym' ? (st.symSize || 0.032) : (st.textSize || 0.024);
     }
@@ -2877,20 +3177,22 @@
       if (sel) kind = sel.t === 'text' ? 'text' : (sel.t === 'sym' || sel.t === 'fbox') ? 'sym' : 'stroke';
       else kind = (t === 'pen' || t === 'hl' || t === 'white') ? 'ink' : t === 'text' ? 'text' : (t === 'sym' || t === 'fbox') ? 'sym' : null;
       if (!kind) return null;
+      var ed = kind === 'text' && !sel && an.editing ? an.editing() : null;
       var hl = sel ? sel.t === 'hl' : t === 'hl', names = Object.assign({}, YA.COLOR_NAMES || {}, YA.MORE_NAMES || {});
       var m = { kind: kind, tool: t, names: names, locked: !!(sel && !sel.canModify), title: sel ? '선택한 필기' : (STYLE_TOOLS[t] || '스타일'),
-        colors: (t === 'white' && !sel) ? [] : hl ? HLC : INK, moreColors: hl ? (YA.HL_COLORS_X || []) : (YA.PALETTE_X || []), color: sel && sel.c ? sel.c : S.curColor };
+        colors: (t === 'white' && !sel) ? [] : hl ? HLC : INK, moreColors: hl ? (YA.HL_COLORS_X || []) : (YA.PALETTE_X || []), color: ed ? ed.c : sel && sel.c ? sel.c : S.curColor };
+      if (ed && ed.old) m.title = '글자 고치는 중';
       if (kind === 'ink') {
         var k = sizeKey(), sv = slotSizes(k);
         m.slots = sv; m.slot = S.sizeIdx; m.width = sv[S.sizeIdx]; m.wRange = SZ_RANGE[k]; m.wPresets = W_PRESETS[k]; m.wNames = W_NAMES[k];
         m.dots = m.wPresets.map(function (v) { return slotDot(k, v, 0); }); m.dot = slotDot(k, m.width, S.sizeIdx);
       }
       if (kind === 'text' || kind === 'sym') {
-        m.size = curFsz(); m.fonts = YA.FONT_KEYS.map(function (f) { return { k: f, n: YA.FONT_NAMES[f] }; }); m.font = sel ? (sel.f || 'sans') : S.font;
+        m.size = curFsz(); m.fonts = YA.FONT_KEYS.map(function (f) { return { k: f, n: YA.FONT_NAMES[f] }; }); m.font = ed ? ed.f : sel ? (sel.f || 'sans') : S.font;
         m.sRange = fszRange(); m.sPresets = (sel ? sel.t === 'fbox' : t === 'fbox') ? [16, 22, 28, 38, 52] : kind === 'sym' ? [22, 32, 48, 72, 100] : [16, 24, 34, 48, 64];
         if (kind === 'text') { if (YA.fontReady) YA.fontReady(m.font); m.fontCss = (YA.FONTS && YA.FONTS[m.font]) || ''; }          // v11 — 고른 글꼴을 이때 받기 시작 (그리는 길목이 아니라 창을 열 때)
       }
-      if (kind === 'text') { m.bg = sel ? sel.bg : (st.textBg || ''); m.bd = sel ? sel.bd : (st.textBd || ''); m.bgColors = YA.TEXT_BG_COLORS || []; m.bdColors = YA.TEXT_BD_COLORS || []; m.lastBg = ls('tbglast') || ''; m.lastBd = ls('tbdlast') || ''; }
+      if (kind === 'text') { m.bg = ed ? ed.bg : sel ? sel.bg : (st.textBg || ''); m.bd = ed ? ed.bd : sel ? sel.bd : (st.textBd || ''); m.bgColors = YA.TEXT_BG_COLORS || []; m.bdColors = YA.TEXT_BD_COLORS || []; m.lastBg = ls('tbglast') || ''; m.lastBd = ls('tbdlast') || ''; }
       return m;
     }
     function styleSet(key, v, live) {
@@ -3015,6 +3317,8 @@
       /* 2026-11 Ark — 위 막대 메시지 · 「⋯」 맨 위 목록 */
       if (a === 'pentools') { setMore(false); setDrawer(false); setTools(el.classList.contains('pv-toolshide'), true); return; }
       if (a === 'msg') { setMore(false); setDrawer(false); if (P.liveMsg) P.liveMsg.open(); else toast('메시지 창을 불러오지 못했습니다. 새로고침해 주세요.', true); return; }
+      if (a === 'formedit') { setMore(false); setDrawer(false); if (P.formEdit) P.formEdit.open(b); else showTab('form'); return; }
+      if (a === 'rec') { setMore(false); setDrawer(false); if (P.recList) P.recList.open(b); return; }
       if (a === 'ak-ws') { setMore(false); setDrawer(false); setWorship(true); if (S.worship && !S.wsFs) { S.wsFs = true; fsNative(true); } return; }
       if (a === 'ak-click') { setMore(false); setDrawer(false); if (P.clickDock) P.clickDock.open(); else showTab('metro'); return; }
       if (a === 'ak-rec') { setMore(false); setDrawer(false); if (P.liveRec) P.liveRec.open(); else toast('이 기기에서는 녹음을 쓸 수 없어요.', true); return; }
@@ -3272,7 +3576,7 @@
       }
       if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); e.shiftKey ? an.redo() : an.undo(); renderTools(); return; }
       if (mod && (k === 'y' || k === 'Y')) { e.preventDefault(); an.redo(); renderTools(); return; }
-      if (mod && (k === 'd' || k === 'D') && an.selected && an.selected() && !opts.readOnly) { e.preventDefault(); if (doCopy()) doPaste(); return; }   // Ctrl/⌘+D = 바로 복제
+      if (mod && (k === 'd' || k === 'D') && ((an.selected && an.selected()) || (an.lassoCount && an.lassoCount())) && !opts.readOnly) { e.preventDefault(); if (doCopy()) doPaste(); return; }   // Ctrl/⌘+D = 바로 복제
       if (mod) return;
       if (e.altKey) {                                                                  // 필기 도구 단축키는 Alt+글자 (글자만 누르는 키는 콜아웃에 씁니다)
         var tm = { KeyV: 'none', KeyP: 'pen', KeyH: 'hl', KeyT: 'text', KeyM: 'select', KeyL: 'lasso', KeyC: 'text', KeyS: 'sym', KeyN: 'note', KeyB: 'fbox', KeyE: 'eraser' }[e.code];
@@ -3308,22 +3612,36 @@
        붙여넣을 때 클립보드 글이 방금 복사한 것이면 그 항목을, 다른 앱에서 복사한 글이면 새 글자로 붙임 */
     var lastClipTxt = null;
     function doCopy(evt) {
-      var sel = an.selected && an.selected(); if (!sel) { toast('복사할 필기를 먼저 선택하세요 (선택·이동 도구).', true, 1800); return false; }
+      var n = (an.lassoCount && an.lassoCount()) || (an.selected && an.selected() ? 1 : 0); if (!n) { toast('복사할 필기를 먼저 고르세요 (선택 · 올가미 도구).', true, 1800); return false; }
       var t = an.copySelected(); lastClipTxt = t || '[악보 필기]';
       if (evt && evt.clipboardData) { try { evt.clipboardData.setData('text/plain', lastClipTxt); evt.preventDefault(); } catch (x) { /* 무시 */ } }
       else if (root.navigator && navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(lastClipTxt).catch(function () {}); }
-      toast('복사했습니다 — 붙여넣기(Ctrl/⌘+V)로 이 페이지나 다른 페이지 · 다른 악보에 붙일 수 있어요.', false, 2000); renderTools(); return true;
+      toast((n > 1 ? n + '개를 ' : '') + '복사했어요 — 다른 페이지 · 다른 곡에서도 빈 곳을 길게 눌러 붙여넣을 수 있어요', false, 2200); renderTools(); return true;
     }
-    function doPaste(text) {
+    function doPaste(text, at) {
       if (opts.readOnly) return false;
       var useClip = an.hasClip() && (text == null || text === '' || text === lastClipTxt);
-      var it = useClip ? an.paste() : (text ? an.pasteText(text) : null);
+      var it = useClip ? an.paste(at) : (text ? an.pasteText(text, at) : null);
       if (!it) return false;
-      if (S.tool !== 'select') setTool('select', false, true);
-      an.select && an.select(S.layer, it.id);
-      toast(useClip ? '붙여넣었습니다 — 끌어서 자리를 맞추세요.' : '글자로 붙여넣었습니다 — 끌어서 자리를 맞추세요.', false, 1600); renderTools(); return true;
+      if (it.n > 1) { if (S.tool !== 'lasso') setTool('lasso', false, true); an.selectMany(it.ids); }
+      else { if (S.tool !== 'select') setTool('select', false, true); an.select && an.select(S.layer, it.id); }
+      toast((it.n > 1 ? it.n + '개를 ' : useClip ? '' : '글자로 ') + '붙여넣었어요 — 끌어서 자리를 맞추세요', false, 1600); renderTools(); return true;
     }
-    function onCopy(e) { if (S.dead || isTyping(e.target) || !(an.selected && an.selected())) return; doCopy(e); }
+    P.copySel = function () { return doCopy(); }; P.pasteAt = function (at) { return doPaste(null, at); };
+    P.dupSel = function () { return doCopy() && doPaste(); };
+    /* 고른 필기 메뉴(liveplus.js)가 쓰는 동작 */
+    P.styleOpen = function (b) { if (TP.pop) TP.pop.toggle(b); };
+    P.delSel = function () { var n = an.lassoCount && an.lassoCount(), ok = n ? an.lassoDelete() : an.deleteSelected && an.deleteSelected(); if (ok) toast((n ? ok + '개를 ' : '') + '지웠어요 — ↶ 로 되돌릴 수 있어요', false, 1600); renderTools(); return !!ok; };
+    P.selTo = function (ly) {
+      if (ly === 'mine') { doToMine(an.lassoCount && an.lassoCount() ? 'lasso' : 'sel'); return; }
+      if (onMineSheetSafe()) { toast('🔒 나만 보는 악보의 필기는 팀에 보일 수 없어요.', true, 2400); return; }
+      var n = an.moveToTeam ? an.moveToTeam(function (old, c) { S.scopeOf[c.id] = S.scopeOf[old.id] || S.scopeKey; }) : 0;
+      if (n) toast((n > 1 ? n + '개를 ' : '') + '팀 모두에게 보이게 했어요 — ↶ 로 되돌릴 수 있어요', false, 2200); renderTools();
+    };
+    P.selCount = function () { return (an.lassoCount && an.lassoCount()) || (an.selected && an.selected() ? 1 : 0); };
+    P.tool = function () { return S.tool; }; P.refreshTools = function () { renderTools(); }; P.setMoreOpen = function (v) { setMore(v); };
+    P.toMineAll = function () { toMineCard(); };
+    function onCopy(e) { if (S.dead || isTyping(e.target) || !((an.selected && an.selected()) || (an.lassoCount && an.lassoCount()))) return; doCopy(e); }
     function onPaste(e) {
       if (S.dead || opts.readOnly || isTyping(e.target) || !el.isConnected) return;
       var txt = ''; try { txt = (e.clipboardData && e.clipboardData.getData('text/plain')) || ''; } catch (x) { /* 무시 */ }
@@ -3649,6 +3967,7 @@
       try { if (P.metroHeader) P.metroHeader($('.pv-metbtn')); } catch (e) { /* 위 막대 클릭 단추가 없어도 송폼 창 · 패널의 클릭은 그대로 */ }
       try { if (root.YNClickDock) root.YNClickDock.mount(P); } catch (e) { /* V1300 — 클릭 · BPM 컨트롤 바가 없어도 위 막대 · 패널의 클릭은 그대로 */ }
       try { if (root.YNLiveUsage) root.YNLiveUsage.mount(P); } catch (e) { /* V1310 — 사용 기록은 덤: 실패해도 라이브 악보는 그대로 */ }
+      try { if (root.YNLivePlus) root.YNLivePlus.mount(P); } catch (e) { if (root.console) root.console.warn('[liveplus]', e); }      // 2026-12-22 — 레코딩 목록 · BPM 알림 · 송폼 고치기 · 고른 필기 메뉴
       try { if (root.YNLiveArk) root.YNLiveArk.mount(P); } catch (e) { /* 2026-11 Ark — 메시지 · 연습 녹음 · 곡 고르기 팝업 · 폰 아래 막대는 덤 */ }
       P.on('page', pushAt); P.on('sheet', pushAt); P.on('song', pushAt);                     // 2026-11 — 「함께」 목록에 내가 보는 페이지 (1.5초 모아서)
       try { if (P.beatStrip) fsApi = P.beatStrip('form'); } catch (e) { fsApi = null; }      // V848 — 송폼 창: 저장 · 박 흐름 · 1234 · 1박 · ×2 · 숫자로 · 3·2·1
@@ -4003,6 +4322,7 @@
       el: el, P: P, prepareAll: function () { return prepareAll(); }, setWorship: function (b) { setWorship(b, true); }, goPage: function (n) { goPage(n, true); }, next: function () { nextPage(true); }, prev: function () { prevPage(true); },
       perf: function () { return { turns: S.turns.slice(), page: S.page, sheet: S.sheetIdx, pages: S.pages, drawn: !!S.drawnOk && !S.turnAt && !S.loadingTo && !S.navQ, cache: S.pcache.size, keys: Array.from(S.pcache.keys()), pre: Array.from(S.pre.keys()), cacheMB: Math.round(S.pcBytes / 1048576), spread: spreadOn() }; }, loadSheet: function (i, pg) { return loadSheet(i, pg, true); },
       close: function () {
+        root.removeEventListener('online', P0.onOnline);
         if (S.dead) return; S.dead = true;
         /* 닫기 — 정리 단계마다 따로 감싸서, 한 단계가 실패해도(드물게 패널 · 실시간 · PDF 정리 오류) 나머지 정리와 화면 닫기 · 콘티로 돌아가기는 꼭 합니다.
            (예전: 앞 단계 하나가 오류를 내면 화면이 멈춘 채 닫히지 않거나 빈 화면으로 남아 앱을 다시 켜야 했음) */
@@ -4079,5 +4399,5 @@
     return api;
   }
 
-  root.YNPractice = { warm: warm, prescale: prescale, IMG_MAX: IMG_MAX, open: open, current: function () { return current; }, close: function () { if (current) current.close(); }, isOpen: function () { return !!current; }, guessSong: guessSong, cueIdFor: cueIdFor, detectLayout: detectLayout, CUE_MAP: CUE_MAP };
+  root.YNPractice = { warm: warm, prescale: prescale, IMG_MAX: IMG_MAX, open: open, current: function () { return current; }, close: function () { if (current) current.close(); }, isOpen: function () { return !!current; }, guessSong: guessSong, namePart: namePart, cueIdFor: cueIdFor, detectLayout: detectLayout, CUE_MAP: CUE_MAP };
 }(typeof self !== 'undefined' ? self : this));
