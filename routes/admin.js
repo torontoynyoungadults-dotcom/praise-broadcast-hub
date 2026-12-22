@@ -341,7 +341,7 @@ router.get('/admin', requireMember, async (req, res) => {
 
   <div class="ph-card" id="ad13-link">
     <h2 class="ph-h2">방송팀 보기 링크</h2>
-    <p class="ph-sub">로그인 없이 <b>예배 콘티 · 라이브 악보 · 스케줄표</b>를 볼 수 있는 링크예요 (고칠 수 없고 댓글만 가능). 방송팀에 전달해 주세요.</p>
+    <p class="ph-sub">로그인 없이 <b>예배 콘티 · 라이브 악보 · 스케줄표</b>를 볼 수 있는 링크예요 (고칠 수 없음). 방송팀에 전달해 주세요.</p>
     <div class="ph-list">${glRows || '<p class="ph-sub">활성 찬양팀이 없어요.</p>'}</div>
   </div>
   ${visitCard}

@@ -141,7 +141,12 @@ async function liveData(team, scope, extraId) {
     .map((r) => ({ r, own: liveStore.inScope(r, scope) ? 1 : 0 })).sort((a, b) => b.own - a.own || String(b.r['날짜'] || '').localeCompare(String(a.r['날짜'] || ''))).map((x) => x.r)
     .map((r) => ({ play: nas.playUrl(r['링크']) || (liveStore.audioIdOf(r['링크']) ? '/audio/' + liveStore.audioIdOf(r['링크']) : ''), r })).filter((x) => x.play)      // 드라이브(NAS) 녹음도
     .map(({ play, r }) => ({ title: String(r['제목'] || '녹음'), play, kind: String(r['구분'] || ''), by: String(r['올린사람'] || '') }));
-  return { room, songs, sheets: list, recs };
+  // files — 인쇄용 PDF(routes/conti.js)가 라이브 악보와 같은 순서 · 같은 악보로 만들 때 씀. pages: 곡별 쪽만 걸어 둔 묶음이면 그 쪽들, songAt: 쪽 → 곡 번호
+  const files = list.map((x) => {
+    const rows = byFile.get(x.id) || [], part = rows.length && rows.every((r) => String(r['쪽'] || '').trim() && r['곡ID']);
+    return { link: rows[0] ? rows[0]['파일링크'] : '', pages: part ? rows.map((r) => String(r['쪽']).trim()).join(',') : '', song: x.song, songAt: x.map || null };
+  }).filter((x) => x.link);
+  return { room, songs, sheets: list, recs, files };
 }
 
 async function eventFor(team, id) {
@@ -941,6 +946,7 @@ module.exports.setRealtime = setRealtime;
 module.exports.songsChanged = songsChanged;
 module.exports.FNS = FNS;
 module.exports.renderLive = renderLive;
+module.exports.liveData = liveData;
 module.exports.renderStage = renderStage;
 module.exports.grantView = grantView;
 module.exports.grantDay = grantDay;

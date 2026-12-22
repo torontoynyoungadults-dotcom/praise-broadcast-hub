@@ -61,10 +61,6 @@
       var bx = b.closest('[data-dh-calbox]'), p = bx.__m.split('-'), x = new Date(+p[0], +p[1] - 1 + (+b.getAttribute('data-dh-mon')), 1);
       bx.__m = x.getFullYear() + '-' + pad(x.getMonth() + 1); drawCal(bx); return;
     }
-    if ((b = t.closest('[data-c2-yt]'))) {                    // 유튜브 — 이어 듣기 플레이어를 열고 닫음
-      var o = $('[data-cn-yplay-open]', b.closest('.pc-target') || document); if (!o) return;
-      o.click(); var w = o.closest('.cn-yplay'); if (w && o.getAttribute('aria-expanded') === 'true') w.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
   });
   document.addEventListener('ph:content-updated', mount);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();

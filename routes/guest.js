@@ -137,18 +137,6 @@ router.get(['/b/:token/conti', '/g/:token/conti'], gate, async (req, res) => {
       <div class="ph-pr-main"><span class="ph-pr-label">연습일</span>${p.none ? '<span class="ph-pr-none">이 예배는 연습이 없어요</span>' : (p.unset || !p.date ? '<span class="ph-pr-none">아직 정해지지 않았어요</span>' : `<b>${esc(mdDow(p.date))}</b>${p.note ? `<span class="ph-pr-note">${esc(p.note)}</span>` : ''}`)}</div></div></div>`;
   const tagSet = ALL_POSITIONS;
   const card = (s, i, kind) => sh.songCard(s, { editable: false, sheets: w.sheets, tagSet, index: i, kind, bigForm: true });
-  const comments = `<div class="ph-card" id="comments">
-    <h2 class="ph-h2">댓글</h2>
-    <div class="ph-list">${w.comments.length ? w.comments.map(sh.commentItem).join('') : '<p class="ph-sub">아직 댓글이 없어요.</p>'}</div>
-    <form method="post" action="${base}/comments" class="ph-inlineform gs-cform">
-      <input type="hidden" name="date" value="${esc(date)}">${scope.event ? `<input type="hidden" name="event" value="${esc(scope.event)}">` : ''}
-      <input type="text" name="name" placeholder="이름" maxlength="20" required autocomplete="name" data-gs-name>
-      <input type="text" name="content" placeholder="댓글을 남겨보세요 (예: 3번 곡 가사 확인 부탁해요)" maxlength="500" required>
-      <input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" class="gs-hp">
-      <button class="ph-btn" type="submit">등록</button>
-    </form>
-    ${req.query.c === 'ok' ? '<p class="ph-msg ok" role="status">댓글을 남겼어요.</p>' : ''}${req.query.c === 'wait' ? '<p class="ph-msg bad" role="status">잠시 후 다시 남겨주세요.</p>' : ''}${req.query.c === 'bad' ? '<p class="ph-msg bad" role="status">이름과 내용을 적어주세요.</p>' : ''}
-  </div>`;
   const pkgHref = `${base}/conti/package.pdf?${scope.event ? 'event=' + encodeURIComponent(scope.event) : 'date=' + encodeURIComponent(date)}`;
   const pkgBtn = w.conti.length || w.final.length || w.closing.length
     ? `<button type="button" class="cn-mini cn-pkgbtn" data-pkg-open data-base="${base}/conti" data-readonly="1" data-href="${esc(pkgHref)}" data-title="${esc(scope.event ? eventRow['이름'] : week.shortKo(date, true))} 인쇄용 PDF" title="표지 + 곡별 머리말 + 악보 · US Letter 흑백 인쇄용 PDF — 미리보고 다운로드">${ui.icon('download')} 인쇄용 PDF 패키지</button>`
@@ -168,9 +156,7 @@ router.get(['/b/:token/conti', '/g/:token/conti'], gate, async (req, res) => {
       <div class="cn-songs">${w.final.length ? w.final.map((s) => card(s, 1, '결단')).join('') : '<p class="ph-sub">아직 없어요.</p>'}</div></div>
     <div class="ph-card"><h2 class="ph-h2">폐회송</h2>
       <div class="cn-songs">${w.closing.length ? w.closing.map((s) => card(s, 1, '폐회송')).join('') : '<p class="ph-sub">아직 없어요.</p>'}</div></div>
-    ${w.sheets.some((f) => !f['곡ID']) ? sh.packageSheetsCard(team, scope, w.sheets, false) : ''}
-    ${comments}
-    <script>(function(){try{var i=document.querySelector('[data-gs-name]');if(!i)return;i.value=localStorage.getItem('gs.name')||'';i.form.addEventListener('submit',function(){try{localStorage.setItem('gs.name',i.value.trim())}catch(e){}});}catch(e){}})();</script>`;
+    ${w.sheets.some((f) => !f['곡ID']) ? sh.packageSheetsCard(team, scope, w.sheets, false) : ''}`;
   await send(req, res, 'conti', { eyebrow: `${team} · ${day ? '객원' : '방송팀'}`, title: scope.event ? eventRow['이름'] : '예배 콘티', sub: week.labelKo(date) }, body, `${team} 예배 콘티`);
 });
 

@@ -56,7 +56,9 @@ app.get('/sw.js', (req, res) => { res.set({ 'Cache-Control': 'no-cache', 'Servic
 // 화면 파일(js/css)은 주소에 ?v=<수정시각> 이 붙어 있어서 내용이 바뀌면 주소가 달라집니다 → 1년 동안 다시 묻지 않음. 라이브러리(vendor) · 큐 소리는 7일.
 app.use((req, res, next) => {
   if (req.method === 'GET') {
-    if (req.query && req.query.v && /\.(js|css|svg|png|woff2?)$/i.test(req.path)) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    const cur = req.query && req.query.v ? require('./lib/pageShell').ASSET_V.get(req.path) : '';
+    if (cur && cur !== req.query.v) res.set('Cache-Control', 'no-store');                          // 새 버전을 올리는 사이 — 주소의 버전과 이 서버의 파일이 다르면 기억해 두지 않게
+    else if (req.query && req.query.v && /\.(js|css|svg|png|woff2?)$/i.test(req.path)) res.set('Cache-Control', 'public, max-age=31536000, immutable');
     else if (/\/manifest\.json$/.test(req.path)) res.set('Cache-Control', 'no-cache');            // 큐 목록 — 목소리를 다시 녹음하면 바로 새 목록을 받게 (소리 파일 이름은 -k4 처럼 바뀜)
     else if (/^\/(vendor|worship\/cues|icons)\//.test(req.path)) res.set('Cache-Control', 'public, max-age=604800');
   }

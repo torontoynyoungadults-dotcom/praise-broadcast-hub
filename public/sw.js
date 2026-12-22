@@ -115,6 +115,7 @@ function trim(cache, name) {
 }
 function cacheable(res) {
   if (!res || res.status !== 200 || res.type === 'opaque') return false;
+  if (/no-store/.test(res.headers.get('Cache-Control') || '') && /\.(js|css)$/.test(new URL(res.url || 'http://x/').pathname)) return false;   // 버전이 어긋난 파일
   try { if (res.redirected && /\/login\/?$/.test(new URL(res.url).pathname)) return false; } catch (e) {}      // 로그인 화면으로 돌려보낸 답은 보관하지 않음
   try { if (/\/login\/?$/.test(new URL(res.url).pathname)) return false; } catch (e) {}
   return true;
@@ -161,7 +162,7 @@ function assetFetch(req, u) {
         return res.status >= 500 ? old().then(function (r) { return r || res; }) : res;
       });
       net.catch(function () {});
-      var timed = new Promise(function (resolve) { setTimeout(function () { old().then(function (r) { if (r) resolve(r); }); }, 4000); });
+      var timed = new Promise(function (resolve) { setTimeout(function () { old().then(function (r) { if (r) resolve(r); }); }, ver ? 12000 : 4000); });   // 버전이 다른 옛 파일은 되도록 쓰지 않음 — 새 화면에 옛 모양이 섞임
       return Promise.race([net, timed]).catch(function () { return old().then(function (r) { return r || new Response('', { status: 504 }); }); });
     });
   });

@@ -154,32 +154,34 @@ router.get('/', async (req, res) => {
       }
     } catch (e) { /* 없어도 됨 */ }
     const dh = require('../lib/dateHead'), conti = require('./conti').shared;
-    const tq = (d) => `/conti?team=${encodeURIComponent(team)}&date=${encodeURIComponent(d)}`;
+    const tq = (x) => `/conti?team=${encodeURIComponent(team)}&${x.event ? 'event=' + encodeURIComponent(x.event) : 'date=' + encodeURIComponent(x.date)}`;
     const pq = (d) => `/practice-conti?team=${encodeURIComponent(team)}&pd=${encodeURIComponent(d)}`;
     const nx = hd && hd.next, tc = hd && hd.todayCard, today = hd ? hd.today : '';
     const hm = (t) => String(t || '').trim();
     /* 이번 차례 카드 — 콘티 화면과 같은 단추(라이브 악보 · 유튜브 · PDF 악보 · 레코딩)와 곡 순서 */
     let card = '';
     if (nx) {
-      const scope = { event: '', date: nx.date };
+      const scope = { event: nx.event || '', date: nx.date };
+      const evRow = nx.event ? await conti.specialServiceById(team, nx.event) : null;
       let w = null; try { w = await conti.loadWeek(team, scope); } catch (e) { console.error('[홈 콘티]', e && e.message); }
       const gear = (nx.gear || []).map((g) => g.parts.map((x) => `${x.k === 'iem' ? '인이어' : '마이크'} ${x.v}`).join(', ')).filter(Boolean).join(' · ');
       const line = (k, v, on) => (v ? `<dt>${k}</dt><dd${on ? ' class="on"' : ''}>${esc(v)}</dd>` : '');
       const songs = w ? [].concat(w.conti.map((x, i) => conti.songCard(x, { mini: true, index: i + 1, kind: '콘티', sheets: w.sheets })), w.final.map((x) => conti.songCard(x, { mini: true, kind: '결단', sheets: w.sheets })), w.closing.map((x) => conti.songCard(x, { mini: true, kind: '폐회송', sheets: w.sheets }))).join('') : '';
       card = `<section class="h14-card" aria-labelledby="h14-next">
-      <div class="h14-top"><div><h2 id="h14-next">${dh.ko(nx.date)} 주일</h2><p><b>${esc(nx.pos.join(' · '))}</b>로 섬겨요</p></div><span>${esc(dh.away(nx.date))}</span></div>
+      <div class="h14-top"><div><h2 id="h14-next">${dh.ko(nx.date)} ${nx.event ? esc(nx.name) : '주일'}</h2><p><b>${esc(nx.pos.join(' · '))}</b>로 섬겨요</p></div><span>${esc(dh.away(nx.date))}</span></div>
       <dl class="h14-info">${line('연습', nx.prac ? `${nx.prac === today ? '오늘' : `${Number(nx.prac.slice(8, 10))}일 ${'일월화수목금토'[dh.dowOf(nx.prac)]}`} ${hm(nx.pracTime)}${nx.pracDone ? ' (마침)' : ''}` : '아직 안 정했어요', nx.prac === today)}${line('당일', [nx.rehearsal && `리허설 ${nx.rehearsal}`, nx.worship && `예배 ${nx.worship}`].filter(Boolean).join(', '), nx.date === today)}${line('내 자리', gear)}</dl>
-      ${w ? conti.quickHtml({ team, scope, date: nx.date, w }) : ''}
+      ${w ? conti.quickHtml({ team, scope, date: nx.date, eventRow: evRow, w }) : ''}
       <div class="h14-songs">${songs || '<p class="ph-sub">콘티를 준비하고 있어요.</p>'}</div>
-      <div class="h14-foot"><a class="h14-all" href="${tq(nx.date)}">콘티 전체 보기</a>${conti.offSaveHtml({ team, scope, date: nx.date })}</div><div class="off-panel" data-off-panel hidden></div>
+      <div class="h14-foot"><a class="h14-all" href="${tq(nx)}">콘티 전체 보기</a>${conti.offSaveHtml({ team, scope, date: nx.date })}</div><div class="off-panel" data-off-panel hidden></div>
     </section>`;
-    } else card = `<section class="h14-card"><div class="h14-top"><div><h2>다음 차례</h2><p>앞으로 8주 안에 서는 주일이 없어요</p></div></div><a class="h14-all" href="/conti${qs}">이번 주일 콘티 보기</a></section>`;
+    } else card = `<section class="h14-card"><div class="h14-top"><div><h2>다음 차례</h2><p>앞으로 8주 안에 서는 예배가 없어요</p></div></div><a class="h14-all" href="/conti${qs}">이번 주일 콘티 보기</a></section>`;
     // 오늘 연습인데 다음 주일 말고 다른 콘티까지 함께할 때 — 연습 화면으로 바로
     const pracToday = tc && tc.kind === 'prac' ? `<a class="h14-today" href="${pq(today)}"><b>오늘 연습이에요</b><span>${esc([tc.time, tc.place].filter(Boolean).join(' ') || '시간 미정')}</span><i>연습 콘티 보기</i></a>` : '';
     const up = (hd && hd.upcoming) || [];
     const upHtml = `<section class="h14-sec" aria-labelledby="h14-up"><h2 id="h14-up">그다음 내 차례</h2>
-      ${up.length ? up.map((x) => `<a class="h14-row" href="${tq(x.date)}"><b>${dh.ko(x.date)}</b><span>${x.prac ? `연습 ${dh.ko(x.prac)}` : '연습 미정'}</span><em>${esc(x.pos.join(' · '))}</em></a>`).join('') : '<p class="ph-sub">아직 정해진 차례가 없어요.</p>'}
+      ${up.length ? up.map((x) => `<a class="h14-row" href="${tq(x)}"><b>${dh.ko(x.date)}</b><span>${x.event ? `<strong>${esc(x.name)}</strong> ` : ''}${x.prac ? `연습 ${dh.ko(x.prac)}` : '연습 미정'}</span><em>${esc(x.pos.join(' · '))}</em></a>`).join('') : '<p class="ph-sub">아직 정해진 차례가 없어요.</p>'}
       <a class="h14-off" href="/schedule${qs}${qs ? '&' : '?'}off=1">안 되는 날 알리기${hd && hd.counts && hd.counts.off ? ` (${hd.counts.off}일 표시함)` : ''}</a></section>`;
+    const noticeHtml = await require('./notices').homeSection({ team, me: ctx.member, isAdmin });
     const content = `
   ${pageShell.hubNav('home', team)}
   ${pageShell.hero({ barOnly: true })}
@@ -195,6 +197,7 @@ router.get('/', async (req, res) => {
     </ol>
     <button type="button" class="hm-intro-ok" data-hm-intro-close>알겠어요</button>
   </section>
+  ${noticeHtml}
   ${upHtml}
   ${hd && hd.news && hd.news.length ? `<section class="h14-sec" aria-labelledby="h14-news"><h2 id="h14-news">팀 소식</h2>${hd.news.map((n) => `<a class="h14-news${n.warn ? ' w' : ''}" href="${esc(n.href)}">${esc(n.t)}</a>`).join('')}</section>` : ''}`;
     return spa.send(req, res, content, { title: 'YN 3부찬양팀 허브' });

@@ -610,17 +610,16 @@ function quickHtml({ team, scope, date, eventRow, w }) {
   const q = scope.event ? 'event=' + encodeURIComponent(scope.event) : 'date=' + encodeURIComponent(date);
   const base = `team=${encodeURIComponent(team)}&${q}`;
   const has = w.conti.length || w.final.length || w.closing.length;
-  const yt = ytPlayAllHtml(w, team, { noOpen: true });
+  const yt = ytOpenUrl(w);                                       // 누르면 유튜브 재생목록이 바로 열려 이어서 재생됨
   const b = (attrs, ic, t, off) => `<button type="button" class="c2-q" ${off ? 'disabled' : attrs}>${ic}<b>${t}</b></button>`;
   return `<div class="c2-quick"><a class="c2-live ph-livebtn" href="/conti/practice?${base}" title="라이브 악보 — 필기 · 클릭 · 함께 보기 화면을 엽니다">라이브 악보</a>
-      ${b('data-c2-yt aria-label="유튜브 이어 듣기"', IC2.yt, '유튜브', !yt)}
+      ${yt ? `<a class="c2-q" href="${esc(yt)}" target="_blank" rel="noopener" aria-label="유튜브 재생목록 열기 — 이 콘티 곡을 이어서 재생">${IC2.yt}<b>유튜브</b></a>` : b('', IC2.yt, '유튜브', true)}
       ${b(`data-pkg-open data-href="/conti/package.pdf?${esc(base)}" data-title="${esc(scope.event && eventRow ? eventRow['이름'] : week.shortKo(date, true))} 인쇄용 PDF"`, IC2.sheet, 'PDF 악보', !has)}
-      <a class="c2-q" href="/conti/listen?${esc(base)}&auto=1">${IC2.head}<b>레코딩</b></a></div>
-    ${yt ? `<div class="c2-yt">${yt}</div>` : ''}`;
+      <a class="c2-q" href="/conti/listen?${esc(base)}">${IC2.head}<b>레코딩</b></a></div>`;
 }
 /** 오프라인 저장 — 작은 단추. 상태(저장 · 받는 중 % · 저장됨) · 안내 칸은 public/js/offline.js 가 그림. pd = 연습 화면(그날 콘티 모두) */
 function offSaveHtml({ team, scope, date, pd }) {
-  return `<button type="button" class="off-save" data-off-save data-team="${esc(team)}" data-date="${esc(date)}" data-event="${esc(scope.event || '')}"${pd ? ` data-pd="${esc(pd)}"` : ''} aria-label="오프라인 저장 — 인터넷 없이도 열리게">${I2('<path d="M12 4.5v10M7.8 10.6l4.2 4.2 4.2-4.2M5.5 19h13"/>', 18)}<span>저장</span></button>`;
+  return `<button type="button" class="off-save" data-off-save data-team="${esc(team)}" data-date="${esc(date)}" data-event="${esc(scope.event || '')}"${pd ? ` data-pd="${esc(pd)}"` : ''} aria-label="오프라인 저장 — 인터넷 없이도 열리게">${I2('<path d="M12 4.5v10M7.8 10.6l4.2 4.2 4.2-4.2M5.5 19h13"/>', 18)}<span><i>오프라인 </i>저장</span></button>`;
 }
 function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media, pd }) {
   const q = scope.event ? 'event=' + encodeURIComponent(scope.event) : 'date=' + encodeURIComponent(date);
@@ -640,7 +639,7 @@ function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media, pd 
   // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 콘티에서만 · 손님 링크 제외
   const mediaBtn = media && has && !scope.event ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 이 주일 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}"><button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
   if (stage) return `${quickHtml({ team, scope, date, eventRow, w, liveHref, pkgHref })}
-    <div class="c2-under"><!--v13-pline-->${offSaveHtml({ team, scope, date, pd })}<details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${ytOpenBtn}${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
+    <div class="c2-under"><!--v13-pline-->${offSaveHtml({ team, scope, date, pd })}<details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
     <div class="off-panel" data-off-panel hidden></div>
     <div class="cn-offpanel" data-cn-offpanel hidden></div>
     <p class="ph-msg cn-toolmsg" data-cn-toolmsg role="status"></p>`;
@@ -698,7 +697,7 @@ function songCard(s, o) {
     <div class="c2-row">
       <span class="c2-no${side ? '' : ' cn-no'}">${side ? '' : esc(index)}</span>
       <span class="c2-t">${side ? `<small>${isFinal ? '설교 후' : '폐회송'}</small>` : ''}<b>${esc(title)}</b>${changedChip(changed && changed[s['ID']])}${s['팀'] && !mini ? `<i>${esc(s['팀'])}</i>` : ''}</span>
-      <span class="c2-k">${keyT ? `<b>${esc(keyT)}</b>` : ''}${bpm ? `<span>${esc(bpm)}</span>` : ''}</span>
+      <span class="c2-k">${keyT || bpm ? `<b><small>Key</small>${esc(keyT || '–')}</b><b><small>BPM</small>${esc(bpm || '–')}</b>` : ''}</span>
       ${mini ? '' : `<div class="c2-f">${s['송폼'] ? formChips(s['송폼']) : ''}</div>`}
       <span class="c2-acts">${play}${sheetBtn}${ed}</span>
       ${!mini && (s['비고'] || jump) ? `<div class="c2-n">${s['비고'] ? noteHtml(s['비고'], tagSet) : ''}${jump}</div>` : ''}
@@ -1306,7 +1305,7 @@ router.get('/conti', requireTeam, async (req, res) => {
   ${changeCard(Object.assign({}, chg, { histHref: histUrl(team, scope) }), team)}
   ${songsCard({ team, scope, w, songCtx, roster, byPos, histHref: histUrl(team, scope), chPick })}
   ${lineup}
-  ${recsAndShare(w, team, scope, markSongs, 'cn-recs', { admin: !!(req.ctx && req.ctx.isAdmin && !guestAccess.isGuest(req.ctx.member)) })}
+  ${recsCard(w, team, scope, markSongs, 'cn-recs', { admin: !!(req.ctx && req.ctx.isAdmin && !guestAccess.isGuest(req.ctx.member)) })}
   `;
   spa.send(req, res, content, { title: scope.event ? `${team} ${eventRow['이름']}` : `${team} 예배콘티` });
 });
@@ -1560,8 +1559,30 @@ function afterRowsHtml(w) {
       + row('폐회송', w.closing[0]) + w.closing.slice(1).map((x) => row('', x)).join('');
 }
 
-/** V13 — 녹음 3칸(연습 · 예배 · 참고 음원, 누르면 펼침) + 나눔(댓글). 예배 콘티 · 연습 콘티가 같이 씀 */
-function recsAndShare(w, team, scope, markSongs, recId, opt) {
+/** 녹음 올리기 (파일 · 링크) — 콘티의 녹음 칸 · 레코딩 화면이 같이 씀 */
+function recUploadHtml(team, scope, o) {
+  return `<details class="r13-up"${o && o.open ? ' open' : ''}>
+      <summary><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#C6A664" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>${esc((o && o.label) || '녹음 올리기')}</span><small>파일 · 링크</small></summary>
+      <form method="post" action="/conti/recordings" enctype="multipart/form-data" class="a13-form r13-form" data-rec-form>
+        <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}${o && o.back ? `<input type="hidden" name="back" value="${esc(o.back)}">` : ''}
+        <fieldset class="a13-kind"><legend>어떤 녹음인가요</legend><div>
+          <label><input type="radio" name="구분" value="연습" checked>연습</label><label><input type="radio" name="구분" value="예배">예배</label><label><input type="radio" name="구분" value="참고">참고 음원</label>
+        </div></fieldset>
+        <label class="a13-drop"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#17201C" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><b>녹음 · 영상 파일 고르기</b><small data-a13-files>MP3 · M4A · WAV · MP4 · 영상도 (최대 800MB)</small>
+          <input type="file" name="파일" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac" onchange="var s=this.parentNode.querySelector('[data-a13-files]');if(s)s.textContent=this.files.length?this.files[0].name+' · '+Math.round(this.files[0].size/1048576)+'MB':'MP3 · M4A · WAV · MP4 · 영상도 (최대 800MB)'"></label>
+        <div class="a13-title"><label>제목 <small style="display:inline;color:#5C6660;">비워 두면 파일 이름 · 링크 제목으로</small></label>
+          <input type="text" name="제목" placeholder="예: 11/6 연습 전체" autocomplete="off"></div>
+        <details class="r13-alt"><summary>파일 대신 링크로</summary>
+          <input class="a13-link" type="text" name="링크" placeholder="유튜브 · 드라이브 · 음원 주소">
+          <input class="a13-link" type="text" name="R2경로" placeholder="R2 파일 경로 (예: 녹음/2026-11-01/찬양.mp3) — 앱 대역폭 안 씀" autocomplete="off">
+        </details>
+        <div class="a13-bar r13-bar"><button type="submit" class="a13-go"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6A664" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>올리기</span></button></div>
+      </form>
+      <a class="r13-kakao" href="/share/ios"><b>카톡에서 바로 올리기</b><small>안드로이드: 녹음 파일 → 공유 → YN찬양팀Hub · 아이폰: 단축어 한 번 만들기 ›</small></a>
+    </details>`;
+}
+/** V13 — 녹음 3칸(연습 · 예배 · 참고 음원). 예배 콘티 · 연습 콘티가 같이 씀 */
+function recsCard(w, team, scope, markSongs, recId, opt) {
   opt = opt || {};
   return `
   <div class="ph-card v13-recs"${recId ? ` id="${recId}"` : ''}>
@@ -1578,35 +1599,7 @@ function recsAndShare(w, team, scope, markSongs, recId, opt) {
     <div class="v13-rp" data-v13-rp="2"><p class="ph-sub">곡 MP3 — 라이브 악보에서 유튜브 옆 「참고 음원」 으로, 바꾼 키로 들려줘요</p><div class="ph-list">${w.recs.filter((r) => r['구분'] === '참고').length ? w.recs.filter((r) => r['구분'] === '참고').map((r) => recItem(r, true, null)).join('') : '<p class="ph-sub">아직 없어요. 제목을 콘티 곡 이름과 같게 올려 주세요 (비워 두면 파일 이름).</p>'}</div></div>
     </details>
     ${nasOpenUrl() ? `<p class="ph-sub" style="margin:-4px 0 10px;"><a class="ph-li-link" href="${esc(nasOpenUrl())}" target="_blank" rel="noopener">NAS 열기 ↗</a> — 옛 녹음 · 영상은 NAS 화면에서 직접 찾아 들어요 (앱 대역폭을 쓰지 않아요).${nasLoginHint() && opt.admin ? `<br><span class="ph-sub">${esc(nasLoginHint())}</span>` : ''}</p>` : ''}
-    <details class="r13-up">
-      <summary><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#C6A664" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>녹음 올리기</span><small>파일 · 링크</small></summary>
-      <form method="post" action="/conti/recordings" enctype="multipart/form-data" class="a13-form r13-form" data-rec-form>
-        <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}
-        <fieldset class="a13-kind"><legend>어떤 녹음인가요</legend><div>
-          <label><input type="radio" name="구분" value="연습" checked>연습</label><label><input type="radio" name="구분" value="예배">예배</label><label><input type="radio" name="구분" value="참고">참고 음원</label>
-        </div></fieldset>
-        <label class="a13-drop"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#17201C" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><b>녹음 · 영상 파일 고르기</b><small data-a13-files>MP3 · M4A · WAV · MP4 · 영상도 (최대 800MB)</small>
-          <input type="file" name="파일" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac" onchange="var s=this.parentNode.querySelector('[data-a13-files]');if(s)s.textContent=this.files.length?this.files[0].name+' · '+Math.round(this.files[0].size/1048576)+'MB':'MP3 · M4A · WAV · MP4 · 영상도 (최대 800MB)'"></label>
-        <div class="a13-title"><label>제목 <small style="display:inline;color:#5C6660;">비워 두면 파일 이름 · 링크 제목으로</small></label>
-          <input type="text" name="제목" placeholder="예: 11/6 연습 전체" autocomplete="off"></div>
-        <details class="r13-alt"><summary>파일 대신 링크로</summary>
-          <input class="a13-link" type="text" name="링크" placeholder="유튜브 · 드라이브 · 음원 주소">
-          <input class="a13-link" type="text" name="R2경로" placeholder="R2 파일 경로 (예: 녹음/2026-11-01/찬양.mp3) — 앱 대역폭 안 씀" autocomplete="off">
-        </details>
-        <div class="a13-bar r13-bar"><button type="submit" class="a13-go"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6A664" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>올리기</span></button></div>
-      </form>
-      <a class="r13-kakao" href="/share/ios"><b>카톡에서 바로 올리기</b><small>안드로이드: 녹음 파일 → 공유 → YN찬양팀Hub · 아이폰: 단축어 한 번 만들기 ›</small></a>
-    </details>
-  </div>
-
-  <div class="ph-card v13-share">
-    <div class="v13-sechead"><h2 class="ph-h2">나눔</h2></div>
-    <div class="ph-list">${w.comments.length ? w.comments.map(commentItem).join('') : '<p class="ph-sub">아직 댓글이 없어요.</p>'}</div>
-    <form method="post" action="/conti/comments" class="ph-inlineform">
-      <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}
-      <input type="text" name="내용" placeholder="팀에게 남길 말" required>
-      <button class="ph-btn" type="submit">등록</button>
-    </form>
+    ${recUploadHtml(team, scope)}
   </div>
   `;
 }
@@ -1681,7 +1674,7 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
         ${changeCard(Object.assign({}, chg, { histHref: hHref }), team)}
         ${songsCard({ team, scope, w, songCtx, roster, byPos, histHref: hHref, chPick })}
         ${lineupT.replace(/<\/div>\s*$/, `${away.length ? `<p class="lu-guests pc-away">연습 불참 · ${esc(away.map((x) => x.name).join(', '))}</p>` : ''}</div>`)}
-        ${recsAndShare(w, team, scope, songsForMarks(w), '', { admin: !!(ctx.isAdmin && !isGuest) })}
+        ${recsCard(w, team, scope, songsForMarks(w), '', { admin: !!(ctx.isAdmin && !isGuest) })}
       </section>`, q(cur.date)));
     }
     // V13 — 같은 날 연습하는 주일이 둘 이상이면 위에 주일 탭 (한 번에 한 주일 콘티만)
@@ -1699,7 +1692,7 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
 
 /* 라이브 악보(/conti/practice)는 routes/live.js 로 옮겼습니다 — church-app 의 라이브 악보를 그대로 씁니다. */
 
-/** 인쇄용 PDF 패키지 — 표지(연습 일시 · 멤버 · 콘티 · 유튜브 QR) + 곡마다 머리말/악보/꼬리말, US Letter 흑백.  ?crop=0 이면 악보 위 제목 자르기를 끔 */
+/** PDF 악보 — 표지(연습 일시 · 멤버 · 콘티 · 유튜브 QR) + 라이브 악보와 똑같은 악보. US Letter */
 /** 커버에 찍는 시간 — 주일은 관리의 기본값, 주일 외 찬양은 그 행사에 적은 값 */
 async function timesFor(team, eventRow) {
   if (eventRow) return { worship: timeSettings.fmt(eventRow['예배시간']), rehearsal: timeSettings.fmt(eventRow['리허설시간']) };
@@ -1733,43 +1726,14 @@ async function makePackage(req, onProgress) {
     const annoOn =String(req.query.anno) !== '0';                // 라이브 악보 필기도 넣기 (기본) — ?anno=0 이면 악보만
     if (annoOn) { try { const fl = req.app.get('rtFlush'); if (fl) fl(); } catch (e) { /* 실시간 필기 먼저 저장 — 안 되면 저장된 것까지만 */ } try { await liveStore.loadAnnos(); } catch (e) { /* 필기 없이 */ } }
     const annosOf = (link) => (annoOn ? teamAnnos(team, scope, link) : null);
-    const used = new Set();
-    const cache = new Map();
-    const bytesOf = (link) => { if (!cache.has(link)) cache.set(link, fileBytes.get(link)); return cache.get(link); };   // 한 번만, 동시에 받음
-    const links = new Set(); w.sheets.forEach((f) => { if (f['파일링크']) links.add(f['파일링크']); });
-    let fetchedN = 0;
-    links.forEach((l) => { bytesOf(l).then(() => { fetchedN++; onProgress(0.02 + 0.28 * (fetchedN / links.size), '악보 받는 중 (' + fetchedN + '/' + links.size + ')'); }); });
+    // 악보 — 라이브 악보와 똑같은 파일 · 순서 · 쪽 (routes/live.js liveData). 자르거나 머리말을 새로 달지 않고, 앞에 표지만 붙임
     onProgress(0.02, '악보 받는 중');
+    const live = (await require('./live').liveData(team, scope)).files;
+    let fetchedN = 0;
+    const files = (await Promise.all(live.map((f) => fileBytes.get(f.link).catch(() => null).then((buf) => { fetchedN++; onProgress(0.02 + 0.28 * (fetchedN / live.length), '악보 받는 중 (' + fetchedN + '/' + live.length + ')'); return buf ? { buf, pages: f.pages, song: f.song, songAt: f.songAt, annos: annosOf(f.link) } : null; })))).filter(Boolean);
     const all = [].concat(w.conti.map((s, i) => ({ s, kind: '콘티', no: i + 1 })), w.final.map((s) => ({ s, kind: '결단', no: 1 })), w.closing.map((s) => ({ s, kind: '폐회송', no: 1 })));
-    const songs = [];
-    for (const x of all) {
-      const mine = w.sheets.filter((f) => f['곡ID'] === x.s['ID'] && f['파일링크']).sort(sheetOrder);
-      const sheets = [];
-      for (const f of mine) {
-        const o = splitOrigin(f);
-        if (o && o.header && !String(f['쪽'] || '').trim()) {                 // (쪽이 남아 있으면 머리말을 아직 만드는 중 — 아래에서 원본의 그 페이지로)
-         // 콘티에서 이미 머리말을 단 악보 — 자르거나 머리말을 또 달지 않고 그 쪽 그대로 (쪽 번호만 패키지 기준으로)
-          used.add(f['파일링크']); used.add(o.link);
-          const hb = await bytesOf(f['파일링크']);
-          if (hb) { sheets.push({ buf: hb, asIs: true, annos: annosOf(f['파일링크']) }); continue; }
-        }
-        if (o) {
-          used.add(f['파일링크']); used.add(o.link);
-          const fa = annosOf(f['파일링크']);                            // 자른 악보에 필기가 있으면 — 필기 좌표가 그 자른 악보 기준이라 그 파일로
-          if (fa) { const fb = await bytesOf(f['파일링크']); if (fb) { sheets.push({ buf: fb, spec: '', crop: '', annos: fa }); continue; } }
-          const ob = await bytesOf(o.link); if (ob) { sheets.push({ buf: ob, spec: o.spec, crop: o.crop || '' }); continue; }   // 자르기만 한 악보 — 원본 + 자르기
-        }
-        used.add(f['파일링크']); const buf = await bytesOf(f['파일링크']);
-        if (buf) sheets.push({ buf, spec: String(f['쪽'] || ''), crop: String(f['자르기'] || ''), asIs: !String(f['쪽'] || '').trim() && await pkgPdf.isHeadedSheet(buf), annos: annosOf(f['파일링크']) });   // 예전에 "헤더 자동 추가"로 올린 악보도 알아봄
-      }
-      songs.push({ no: x.no, kind: x.kind, title: String(x.s['제목'] || '').trim(), team: String(x.s['팀'] || '').trim(), key: String(x.s['Key'] || '').trim(), bpm: String(x.s['BPM'] || '').trim(),
-        form: kakaoLib.formText(x.s['송폼']), note: String(x.s['비고'] || '').trim(), sheets });
-    }
-    const extra = [];
-    for (const f of w.sheets.filter((r) => !r['곡ID'] && r['파일링크'] && !used.has(r['파일링크']))) {
-      used.add(f['파일링크']); const buf = await bytesOf(f['파일링크']);
-      if (buf) extra.push({ title: String(f['제목'] || '악보'), sheets: [{ buf, spec: String(f['쪽'] || ''), annos: annosOf(f['파일링크']) }] });
-    }
+    const songs = all.map((x) => ({ no: x.no, kind: x.kind, title: String(x.s['제목'] || '').trim(), team: String(x.s['팀'] || '').trim(), key: String(x.s['Key'] || '').trim(), bpm: String(x.s['BPM'] || '').trim(),
+      form: kakaoLib.formText(x.s['송폼']), note: String(x.s['비고'] || '').trim() }));
     const ids = []; all.forEach((x) => { const id = youtube.idOf(x.s['유튜브']); if (id && ids.indexOf(id) === -1) ids.push(id); });
     const qrUrl = ids.length === 1 ? 'https://youtu.be/' + ids[0] : ids.length ? 'https://www.youtube.com/watch_videos?video_ids=' + ids.slice(0, 50).join(',') : '';
     const tFetched = Date.now();
@@ -1778,7 +1742,7 @@ async function makePackage(req, onProgress) {
     const pdf = await pkgPdf.build({
       church: process.env.CHURCH_NAME || '토론토영락교회', team, date, eventName: eventRow ? String(eventRow['이름'] || '') : '',
       title: eventRow ? String(eventRow['이름'] || '') + ' 찬양 콘티' : '주일예배 찬양 콘티',
-      practice: pr ? { date: pr.date, note: pr.note, none: pr.none } : null, times, members, songs, extra, qrUrl, qrCount: ids.length, crop: String(req.query.crop) !== '0', annos: annoOn, onProgress,
+      practice: pr ? { date: pr.date, note: pr.note, none: pr.none } : null, times, members, songs, files, qrUrl, qrCount: ids.length, annos: annoOn, onProgress,
     }, sheetSearch.imagesToPdf);
     console.log(`[PDF 패키지] ${team} ${date} — 악보 받기 ${tFetched - t0}ms · 만들기 ${Date.now() - tFetched}ms · ${(pdf.length / 1024) | 0}KB`);
     const name = `${team} 콘티 ${date}${eventRow ? ' ' + eventRow['이름'] : ''}`.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim();
@@ -2691,7 +2655,7 @@ router.post('/conti/recordings', requireTeam, recIngest.big.single('파일'), gu
     '링크': link, '올린사람': req.ctx.member['이름'], '올린시각': new Date().toISOString(),
   });
   const back = String(b.back || '');
-  if (/^\/practice-conti\?[^\s]*$/.test(back)) return spa.redirect(req, res, back);      // 연습 콘티에서 올렸으면 그 화면으로
+  if (/^\/(practice-conti|conti\/listen)\?[^\s]*$/.test(back)) return spa.redirect(req, res, back);      // 연습 콘티에서 올렸으면 그 화면으로
   backTo(req, res, team, scope);
 });
 
@@ -2705,13 +2669,7 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
   const scope = { event: eventRow ? eventRow['ID'] : '', date };
   const w = await loadWeek(team, scope);
   const KINDS = [['연습', (r) => r['구분'] !== '예배' && r['구분'] !== '참고'], ['예배', (r) => r['구분'] === '예배'], ['참고', (r) => r['구분'] === '참고']];
-  // 레코딩 — 이 날짜에 아직 녹음이 없으면 가장 최근에 올라온 지난 녹음을 열어 줌 (from = 돌아갈 콘티)
   const from = String(req.query.from || '');
-  const past = (await sheetsDb.readAll('녹음')).filter((r) => r['팀ID'] === team && !r['행사ID'] && r['구분'] !== '참고' && String(r['날짜'] || '') < date && recSrc(r)).sort((a, b) => String(b['날짜']).localeCompare(String(a['날짜'])));
-  if (req.query.auto && !w.recs.some((r) => r['구분'] !== '참고' && recSrc(r)) && past[0]) {
-    const u = new URLSearchParams({ team, date: past[0]['날짜'], kind: past.some((r) => r['날짜'] === past[0]['날짜'] && r['구분'] === '예배') ? '예배' : '연습', from: scope.event ? 'ev-' + scope.event : date });
-    return spa.redirect(req, res, '/conti/listen?' + u.toString());
-  }
   const kind = KINDS.some((k) => k[0] === req.query.kind) ? String(req.query.kind) : (w.recs.some(KINDS[0][1]) ? '연습' : w.recs.some(KINDS[1][1]) ? '예배' : '연습');
   const list = w.recs.filter(KINDS.find((k) => k[0] === kind)[1]).filter((r) => recSrc(r));
   const cur = list.find((r) => String(r['ID']) === String(req.query.id || '')) || list[0] || null;
@@ -2722,9 +2680,17 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
   const dd = new Date(date + 'T12:00:00');
   const head = scope.event ? `${eventRow['이름']} · ${Number(date.slice(5, 7))}.${date.slice(8, 10)}` : `주일콘티 · ${date.slice(5, 7)}.${date.slice(8, 10)}`;
   const tabs = KINDS.map(([k, f]) => { const n = w.recs.filter(f).length; return `<a class="${k === kind ? 'on' : ''}" href="${q({ kind: k })}" aria-current="${k === kind ? 'page' : 'false'}">${k === '참고' ? '참고 음원' : k}${n ? ` · ${n}` : ''}</a>`; }).join('');
+  // 이 예배의 레코딩이 하나도 없으면 — 지난 것을 대신 보여 주지 않고 「레코딩 추가하기」 만
+  if (!w.recs.some((r) => recSrc(r))) {
+    const none = `
+  ${pageShell.hero({ barOnly: true })}
+  <section class="ls13-top"><a class="ls13-back" href="${back}">‹ ${esc(head)}</a><h1 class="ls14-none">아직 레코딩이 없어요</h1></section>
+  <section class="ph-card ls13-sec ls14-add">${recUploadHtml(team, scope, { label: '레코딩 추가하기', back: q({}) })}</section>`;
+    return spa.send(req, res, none, { title: `${team} 레코딩` });
+  }
   let body;
   if (!cur) {
-    body = `<p class="ls13-empty">아직 ${kind === '참고' ? '참고 음원이' : kind + ' 녹음이'} 없어요. <a href="${back}#cn-recs">콘티 화면에서 올리기</a></p>${(() => { const p0 = kind === '참고' ? null : past.find((r) => (r['구분'] === '예배') === (kind === '예배')); return p0 ? `<p class="ls13-empty"><a href="/conti/listen?${esc(new URLSearchParams({ team, date: p0['날짜'], kind, from: from || (scope.event ? 'ev-' + scope.event : date) }).toString())}">지난 ${kind} 녹음 듣기 · ${dateHead.ko(p0['날짜'])}</a></p>` : ''; })()}`;
+    body = `<p class="ls13-empty">아직 ${kind === '참고' ? '참고 음원이' : kind + ' 녹음이'} 없어요.</p>`;
   } else {
     const src = recSrc(cur), marks = cleanMarks(cur['구간']);
     const rDate = String(cur['날짜'] || date), rd = new Date(rDate + 'T12:00:00');
@@ -2766,7 +2732,7 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
       return blocks || '<p class="ls13-hint">이 주 콘티에 올린 악보가 없어요.</p>';
     })()}</div></div>` : ''}
   ${list.length ? `<section class="ph-card ls13-sec"><div class="v13-sechead"><h2 class="ph-h2">이 주의 ${kind === '참고' ? '참고 음원' : kind + ' 녹음'}</h2></div><div class="ls13-recs">${others}</div></section>` : ''}
-  <a class="ls13-up" href="${back}#cn-recs">+ 녹음 올리기</a>`;
+  <section class="ph-card ls13-sec ls14-add">${recUploadHtml(team, scope, { label: '레코딩 추가하기', back: q({ kind }) })}</section>`;
   spa.send(req, res, content, { title: `${team} 녹음` });
 });
 

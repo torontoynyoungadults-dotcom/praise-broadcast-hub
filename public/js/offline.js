@@ -409,7 +409,7 @@
       if (!(window.caches && window.isSecureContext !== false && 'serviceWorker' in navigator)) { b.hidden = true; return; }
       b.classList.toggle('ok', !!x && !run); b.classList.toggle('run', run);
       var ic = b.querySelector('svg path'); if (ic) ic.setAttribute('d', x && !run ? 'M5 12.6l4.6 4.6L19.4 7.4' : 'M12 4.5v10M7.8 10.6l4.2 4.2 4.2-4.2M5.5 19h13');
-      if (t) t.textContent = run ? DL.pct + '%' : x ? '저장됨' : '저장';
+      if (t) t.innerHTML = run ? '저장 중 ' + DL.pct + '%' : x ? '저장됨' : '<i>오프라인 </i>저장'; b.style.setProperty('--p', run ? DL.pct + '%' : '0%');
       var p = panelOf(b); if (p && !p.hidden) panelDraw(b, p);
     });
   }

@@ -23,9 +23,7 @@
     root.className = 'pkp-back';
     root.innerHTML = '<div class="pkp-box" role="dialog" aria-modal="true" aria-label="인쇄용 PDF 패키지">' +
       '<div class="pkp-bar"><b class="pkp-ttl">인쇄용 PDF 패키지</b>' +
-      '<label class="pkp-crop"><input type="checkbox" data-pkp="crop" checked> 악보 위 제목 자르기</label>' +
       '<label class="pkp-crop" title="라이브 악보에 팀이 쓴 필기(나만 보기는 빼고)를 악보 위에 그대로 넣습니다"><input type="checkbox" data-pkp="anno" checked> 필기 넣기</label>' +
-      '<button type="button" class="ph-btn" data-pkp="areas">악보 영역 조정</button>' +
       '<button type="button" class="ph-btn" data-pkp="edit" hidden>수정하기</button>' +
       '<button type="button" class="ph-btn" data-pkp="confirm" hidden>확정하기</button>' +
       '<button type="button" class="ph-btn pri" data-pkp="dl" disabled>다운로드</button>' +
@@ -44,7 +42,6 @@
       var t = e.target.closest('[data-sv]'); if (!t) return; var a = t.getAttribute('data-sv');
       if (a === 'regen') { state.mode = 'fresh'; run(); } else if (a === 'ok') doConfirm(); else if (a === 'no') svShow();
     });
-    $('[data-pkp="crop"]').addEventListener('change', function () { state.crop = this.checked; run(); });
     $('[data-pkp="anno"]').addEventListener('change', function () { state.anno = this.checked; run(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root && root.classList.contains('on')) close(); });
   }
@@ -197,7 +194,7 @@
     setBar(4, '확정된 PDF가 있는지 확인하는 중'); $('.pkp-pages').innerHTML = '';
     fetch(state.base + '/package/saved?' + baseQs().toString(), { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (my !== state.token) return;
-      if (j && j.saved) return loadSaved(j, my);
+      if (j && j.saved && !j.stale) return loadSaved(j, my);           // 확정한 뒤 콘티 · 악보가 바뀌었으면 — 라이브 악보와 다르므로 새로 만듦
       run();
     }).catch(function () { if (my === state.token) run(); });
   }
@@ -217,7 +214,7 @@
     var m = $('.pkp-msg'); m.hidden = false; m.classList.remove('bad');
     m.innerHTML = '<div class="pkp-prog"><div class="pkp-progbar"><i style="width:' + Math.max(3, pct) + '%"></i></div><div class="pkp-proginfo"><b>' + Math.round(pct) + '%</b><span>' + esc(label || '') + '</span></div></div>';
   }
-  function fail() { msg('PDF를 만들지 못했어요. 잠시 뒤 다시 해 주세요. (계속 안 되면 "악보 위 제목 자르기"를 끄고 해 보세요)', true); }
+  function fail() { msg('PDF를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', true); }
 
   function run() {
     var my = ++state.token;
@@ -327,7 +324,6 @@
     state.href = b.getAttribute('data-href'); state.crop = true; state.anno = true; try { var ac = root && root.querySelector('[data-pkp="anno"]'); if (ac) ac.checked = true; } catch (e) { /* 무시 */ }
     state.base = b.getAttribute('data-base') || '/conti';
     state.readonly = b.getAttribute('data-readonly') === '1';
-    $('[data-pkp="crop"]').checked = true;
     $('[data-pkp="areas"]').hidden = state.readonly;
     $('[data-pkp="drive"]').hidden = state.readonly; drvHide();
     $('.pkp-ttl').textContent = b.getAttribute('data-title') || '인쇄용 PDF 패키지';
