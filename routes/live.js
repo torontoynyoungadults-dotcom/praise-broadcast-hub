@@ -96,6 +96,8 @@ function sheetName(s, songTitle) {
 
 /** 이 예배(범위)의 악보 · 곡 · 녹음 — church-app 허브의 openPractice() 가 만들던 것과 같은 모양 */
 async function liveData(team, scope, extraId) {
+  // 지난 콘티의 묶음 악보에서 곡만 가져왔으면 — 그 곡 페이지만 떼어 낸 악보로 바꾼 뒤 엶 (처음 한 번만 · 다른 곡이 함께 보이지 않게)
+  if (sheetHeaders.looseRows(await sheetsDb.readAll('악보저장소'), team, scope).length) await sheetHeaders.settle(sheetHeaders.queue(team, scope), 10000);
   const [songRows, sheetRows, recRows] = await Promise.all([sheetsDb.readAll('찬양콘티'), sheetsDb.readAll('악보저장소'), sheetsDb.readAll('녹음')]);
   const room = liveStore.roomOf(scope);
   const songs = await liveStore.songsOf(team, room);

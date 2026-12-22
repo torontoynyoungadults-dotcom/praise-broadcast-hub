@@ -55,6 +55,7 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   app.get('/sheet/:id', (req, res) => { const b = FILES['/sheet/' + req.params.id]; b ? res.type('pdf').send(b) : res.status(404).end(); });
   app.use(express.static(path.join(ROOT, 'public')));
   app.use(require(path.join(ROOT, 'routes/conti')));
+  app.use(require(path.join(ROOT, 'routes/live')));
   const server = http.createServer(app); await new Promise((r) => server.listen(0, r));
   const BASE = 'http://127.0.0.1:' + server.address().port, URL0 = BASE + '/conti?team=Kairos&date=' + DATE;
   const br = await chromium.launch({ args: ['--no-sandbox'] });
@@ -115,6 +116,19 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   const lg = rowsOf('콘티변경기록').filter((r) => r['종류'] === '악보추가').pop(); const before = rowsOf('악보저장소').length;
   await fetch(BASE + '/conti/history/undo', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ team: TEAM, id: lg['ID'], date: DATE }) });
   ok(rowsOf('악보저장소').length === before - 4, '변경기록에서 한 번에 되돌림 (파일 + 3곡)', [before, rowsOf('악보저장소').length]);
+
+  console.log('■ 지난 콘티의 묶음 악보에서 곡만 가져왔을 때 — 라이브 악보에 그 곡 페이지만');
+  FILES['/sheet/OLDPACKOLDPACK'] = PACK;
+  rowsOf('찬양콘티').push(song({ ID: 'OS', 날짜: '2026-12-06', 순서: 1, 제목: 'Old Song' }), song({ ID: 'OS2', 날짜: '2026-12-06', 순서: 2, 제목: 'Other Song' }));
+  rowsOf('악보저장소').push({ ID: 'OP', 팀ID: TEAM, 날짜: '2026-12-06', 곡ID: '', 제목: 'old pack', 파일링크: '/sheet/OLDPACKOLDPACK', 쪽: '' }, { ID: 'OSF', 팀ID: TEAM, 날짜: '2026-12-06', 곡ID: 'OS', 제목: 'old pack', 파일링크: '/sheet/OLDPACKOLDPACK', 쪽: '2-3' });
+  const EMPTY = '2026-12-13'; rowsOf('찬양콘티').push(song({ ID: 'NS', 날짜: EMPTY, 순서: 1, 제목: 'Old Song' })); rowsOf('악보저장소').push({ ID: 'NSF', 팀ID: TEAM, 날짜: EMPTY, 곡ID: 'NS', 제목: 'old pack', 파일링크: '/sheet/OLDPACKOLDPACK', 쪽: '2-3' });   // 이미 가져와 둔 콘티 (고치기 전)
+  const ls = require(path.join(ROOT, 'lib/liveStore')); await ls.loadAnnos(); ls.writeLayer(TEAM, ls.sheetIdOf(TEAM, '/sheet/OLDPACKOLDPACK'), 'song', '*', [{ id: 'n1', t: 'pen', pg: 3 }, { id: 'n2', t: 'pen', pg: 5 }], 'x');
+  const lv = await fetch(BASE + '/conti/practice?team=Kairos&date=' + EMPTY), lh = await lv.text();
+  const ns = rowsOf('악보저장소').find((r) => r['ID'] === 'NSF');
+  ok(lv.status === 200 && !ns['쪽'] && ns['파일링크'] !== '/sheet/OLDPACKOLDPACK' && (await PDFDocument.load(FILES[ns['파일링크']])).getPageCount() === 2, '이미 가져온 콘티도 라이브 악보를 열면 그 곡 2페이지만', ns);
+  ok(lh.includes(ls.sheetIdOf(TEAM, ns['파일링크'])) && !lh.includes('OLDPACKOLDPACK'), '라이브 악보 목록에 묶음 파일이 없음');
+  const an = ls.readLayer(TEAM, ls.sheetIdOf(TEAM, ns['파일링크']), 'song', '*'); ok(an.length === 1 && an[0].pg === 2, '그 페이지의 필기만 따라옴 (3페이지 → 2페이지)', an);
+  const osf = rowsOf('악보저장소').find((r) => r['ID'] === 'OSF'); ok(osf['쪽'] === '2-3', '지난 콘티의 묶음 악보는 그대로');
   const pg = await fetch(BASE + '/practice-conti?team=Kairos'); ok(pg.status === 200, '연습 콘티 화면도 열림', pg.status);
   ok(!errs.length, '화면 오류 없음', errs);
   await br.close(); server.close();
