@@ -60,7 +60,7 @@
 
   /* 위 — 다음 차례 한 문장 (흑녹) + 자주 하는 두 가지 + 그다음 내 차례 */
   function topMine() {
-    if (!D.who) return '';
+    if (!D.who) return tools();
     var t = today(), up = (ST.rows || []).filter(function (r) { return r.date >= t && mine(r).length; }), n = up[0], team = encodeURIComponent(HUB.team || '');
     var offs = (ST.mine || []).filter(function (x) { return (x.day || x.date) >= t; });
     var jongseong = function (w) { var c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c % 28 > 0; };
@@ -72,6 +72,7 @@
       '<div class="s14-acts"><button type="button" class="s13-fix pri" onclick="offToggle()" aria-expanded="' + (!!ST.offOpen) + '">' + (ST.offOpen ? '다 골랐어요' : '안 되는 날 알리기') + '</button><button type="button" onclick="st14Cal()" aria-expanded="' + (!!ST.calOpen) + '">캘린더에 넣기</button></div>' +
       (ST.calOpen ? '<div class="s14-cal"><button type="button" data-mysched data-team="' + esc(HUB.team || '') + '"><b>아이폰 · 맥 캘린더</b><small>내 일정이 저절로 들어와요</small></button><a href="/cal/google/connect?team=' + team + '"><b>구글 캘린더</b><small>구글 계정과 이어요</small></a></div>' : '') +
       (ST.offOpen ? '<div class="s13-offcard s14-off">' + stOffCard() + '</div>' : offs.length ? '<p class="s14-offs">안 된다고 알린 날: ' + offs.slice(0, 8).map(function (x) { return esc(koD(x.day || x.date)); }).join(', ') + '</p>' : '') +
+      tools() +
       (rest.length ? '<section class="s14-sec"><h2>그다음 내 차례</h2>' + rest.map(function (r) { return '<button type="button" class="s14-mi" onclick="st14Go(\'' + q(r.key) + '\')"><b>' + koD(r.date) + '</b><span>' + esc(r.event ? r.event.name : pracKo(r)) + '</span><em>' + esc(mine(r).map(function (p) { return p.label || lab(p); }).join(' · ')) + '</em></button>'; }).join('') + '</section>' : '');
   }
 
@@ -194,13 +195,20 @@
       calSel(stRow(ST.calSel)) + '</section>';
   }
 
-  function bottom() {
+  /* 스케줄 도구 — 있는 줄 모르는 분이 많아 맨 위(안 되는 날 알리기 바로 아래)에 단추로 (2026-12-22) */
+  function tools() {
     var team = encodeURIComponent(HUB.team || '');
-    return '<div class="s13-bot"><a href="/schedule/history?team=' + team + '">변경 기록</a><button type="button" onclick="hubDoc(\'hubScheduleDoc\',[TOKEN,ST.range],\'stDocMsg\')">PDF로 받기</button>' +
-      (D.committee ? '<a href="/schedule/import?team=' + team + '">엑셀 올리기 · 관리</a>' : '') + '<a href="/schedule/generate?team=' + team + '">연습 일정 미리 만들기</a><a href="/events?team=' + team + '">주일 외 예배 추가 · 관리</a></div><p class="msg docmsg" id="stDocMsg"></p>' +
-      '';
+    var i = function (d) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    var CAL = '<path d="M5 6.5h14V19H5zM5 10.5h14M9 4.5v3.6M15 4.5v3.6"/>';
+    var list = [
+      '<button type="button" onclick="hubDoc(\'hubScheduleDoc\',[TOKEN,ST.range],\'stDocMsg\')">' + i('<path d="M12 4.5v10M7.8 10.6l4.2 4.2 4.2-4.2M5.5 19h13"/>') + '<span>PDF로 받기</span></button>',
+      '<a href="/schedule/history?team=' + team + '">' + i('<path d="M4.8 12a7.2 7.2 0 1 0 2.3-5.3M4.8 4.8v3.8h3.8M12 8v4.3l2.8 1.7"/>') + '<span>변경 기록</span></a>',
+      '<a href="/schedule/generate?team=' + team + '">' + i(CAL + '<path d="M9.4 14.8l1.9 1.9 3.4-3.5"/>') + '<span>연습 일정 미리 만들기</span></a>',
+      '<a href="/events?team=' + team + '">' + i(CAL + '<path d="M12 12.6v4.2M9.9 14.7h4.2"/>') + '<span>주일 외 예배 추가 · 관리</span></a>',
+      D.committee ? '<a href="/schedule/import?team=' + team + '">' + i('<path d="M12 15V5M7.8 9.2L12 5l4.2 4.2M5.5 19h13"/>') + '<span>엑셀 올리기 · 관리</span></a>' : ''
+    ];
+    return '<nav class="s14-tools" aria-label="스케줄 도구">' + list.join('') + '</nav><p class="msg docmsg" id="stDocMsg"></p>';
   }
-
 
   /* ---- 칸을 눌렀을 때 — 배정 시트 (V13) ---- */
   var BC_ROLE = /^(음향|PPT|방송총괄)/;
@@ -247,6 +255,6 @@
   window.schedTab = schedTab = function () {
     if (!ST.rows) return orig();
     var body = ST.view === 'table' ? table() : ST.view === 'cal' ? cal() : cards();
-    return '<div class="s13 s14 v-' + ST.view + '">' + topMine() + '<div class="s13-main"><div class="s14-all"><h2>팀 전체</h2>' + tabs() + '</div>' + body + '<p class="msg" id="stMsg"></p>' + bottom() + '</div></div>';
+    return '<div class="s13 s14 v-' + ST.view + '">' + topMine() + '<div class="s13-main"><div class="s14-all"><h2>팀 전체</h2>' + tabs() + '</div>' + body + '<p class="msg" id="stMsg"></p>' + '</div></div>';
   };
 })();
