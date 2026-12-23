@@ -428,3 +428,17 @@ html body .yn .s14 .s14-tools.s14-tools.s14-tools > :focus-visible { outline: 2p
 @media (min-width: 900px) { .s14-tools { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; } html body .yn .s14 .s14-tools.s14-tools.s14-tools > * { justify-content: center; } html body .yn .s14 .s14-tools.s14-tools.s14-tools > :nth-child(5) { grid-column: auto; } }
 html body .s14 .s14-tools + #stDocMsg:empty { display: none; } html body .s14 .s14-tools + #stDocMsg { margin: -4px 4px 14px; font-size: 14px; }
 @media (min-width: 600px) and (max-width: 899px) { .s14-tools:has(> :nth-child(5)) { grid-template-columns: repeat(6, 1fr); } html body .yn .s14 .s14-tools.s14-tools.s14-tools:has(> :nth-child(5)) > * { grid-column: span 2; } html body .yn .s14 .s14-tools.s14-tools.s14-tools:has(> :nth-child(5)) > :nth-child(n+4) { grid-column: span 3; } }
+
+/* ---------- 주일 외 예배 추가 · 고치기 ---------- */
+.e14-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; padding: 14px; margin-top: 8px; background: #fff; border: 1px solid #E4E3DF; }
+.e14-form > label, .e14-form fieldset > label { display: grid; gap: 5px; min-width: 0; font-size: 14px; color: #4C5650; } .e14-form .w, .e14-form fieldset, .e14-form > button { grid-column: 1 / -1; }
+html body .e14-form.e14-form input:not([type=checkbox]):not([type=hidden]) { all: unset; box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; font-size: 16px; line-height: 46px; color: #17201C; background: #fff; border: 1px solid #CFCDC6; }
+html body .e14-form.e14-form input:not([type=checkbox]):focus { border-color: #17201C; } html body .e14-form.e14-form input:not([type=checkbox]):disabled { background: #F2F1EE; color: #8B918D; }
+.e14-form fieldset { margin: 2px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid #EEEDEA; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; min-width: 0; } .e14-form legend { float: left; width: 100%; grid-column: 1 / -1; padding: 0; font-family: 'MaruBuri', serif; font-size: 18px; font-weight: 600; color: #17201C; }
+html body .e14-form fieldset .ck { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 15px; color: #17201C; cursor: pointer; } .e14-form .ck input { width: 20px; height: 20px; margin: 0; accent-color: #0F1A16; }
+.e14-form fieldset p { grid-column: 1 / -1; margin: -6px 0 0; font-size: 13px; line-height: 1.55; color: #5C6660; word-break: keep-all; }
+html body .e14-form.e14-form > button { min-height: 50px; width: 100%; margin: 0; background: #0F1A16 !important; border: 1px solid #0F1A16 !important; border-radius: 0 !important; color: #ECE6D9 !important; font-size: 16px; font-weight: 700; box-shadow: none !important; }
+.e14-warn { margin: 0 0 12px; padding: 12px 14px; background: #FBF7EC; border: 1px solid #C6A664; font-size: 14px; line-height: 1.6; color: #8A4A12; }
+html body .e13-edit .ph-row-edit.ph-row-edit > summary { all: unset; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 8px; display: grid; place-items: center; cursor: pointer; font-size: 14px; color: #6E5A2E; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; }
+html body .e13-edit .ph-row-edit.ph-row-edit > summary::-webkit-details-marker { display: none; } html body .e13-edit .ph-row-edit > summary:focus-visible { outline: 2px solid #C6A664; }
+html body .e13-edit, html body .e13-edit .ph-row-edit { width: 100%; }

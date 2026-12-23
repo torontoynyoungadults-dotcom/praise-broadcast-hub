@@ -62,6 +62,13 @@
       bx.__m = x.getFullYear() + '-' + pad(x.getMonth() + 1); drawCal(bx); return;
     }
   });
+  /* 주일 외 예배 추가 · 고치기 (routes/events.js) — 예배 날짜를 고르면 연습 날짜를 그 4주 전 ~ 당일로 제한 · 「따로 연습하지 않아요」 면 칸을 잠금 */
+  document.addEventListener('change', function (e) {
+    var f = e.target.closest ? e.target.closest('[data-ev-form]') : null; if (!f) return;
+    var day = f.elements['날짜'], pd = f.elements['연습날짜'], memo = f.elements['연습메모'], none = f.elements['연습없음'];
+    if (e.target === none) { pd.disabled = memo.disabled = none.checked; return; }
+    if (e.target === day && /^\d{4}-\d{2}-\d{2}$/.test(day.value)) { var d = new Date(day.value + 'T12:00:00Z'); pd.max = day.value; d.setUTCDate(d.getUTCDate() - 28); pd.min = d.toISOString().slice(0, 10); }
+  });
   document.addEventListener('ph:content-updated', mount);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
