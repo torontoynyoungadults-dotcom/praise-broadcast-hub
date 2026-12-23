@@ -686,7 +686,7 @@ function songCard(s, o) {
     <div class="c2-row">
       <span class="c2-no${side ? '' : ' cn-no'}">${side ? '' : esc(index)}</span>
       <span class="c2-t">${side ? `<small>${isFinal ? '설교 후' : '폐회송'}</small>` : ''}<b>${esc(title)}</b>${changedChip(changed && changed[s['ID']])}${s['팀'] && !mini ? `<i>${esc(s['팀'])}</i>` : ''}</span>
-      <span class="c2-k">${keyT || bpm ? `<b><small>Key</small>${esc(keyT || '–')}</b><b><small>BPM</small>${esc(bpm || '–')}</b>` : ''}</span>
+      <span class="c2-k">${keyT || bpm ? `<b><small>Key</small> ${esc(keyT || '–')}</b><b><small>BPM</small> ${esc(bpm || '–')}</b>` : ''}</span>
       ${mini ? '' : `<div class="c2-f">${s['송폼'] ? formChips(s['송폼']) : ''}</div>`}
       <span class="c2-acts">${play}${sheetBtn}${ed}</span>
       ${!mini && (s['비고'] || jump) ? `<div class="c2-n">${s['비고'] ? noteHtml(s['비고'], tagSet) : ''}${jump}</div>` : ''}

@@ -162,7 +162,8 @@ function assetFetch(req, u) {
         return res.status >= 500 ? old().then(function (r) { return r || res; }) : res;
       });
       net.catch(function () {});
-      var timed = new Promise(function (resolve) { setTimeout(function () { old().then(function (r) { if (r) resolve(r); }); }, ver ? 12000 : 4000); });   // 버전이 다른 옛 파일은 되도록 쓰지 않음 — 새 화면에 옛 모양이 섞임
+      if (ver) return net.catch(function () { return old().then(function (r) { return r || new Response('', { status: 504 }); }); });   // 버전이 있는 파일은 느려도 기다림 — 옛 파일을 주면 새 화면에 옛 모양이 섞임 (정말 못 받을 때만 옛 것)
+      var timed = new Promise(function (resolve) { setTimeout(function () { old().then(function (r) { if (r) resolve(r); }); }, 4000); });
       return Promise.race([net, timed]).catch(function () { return old().then(function (r) { return r || new Response('', { status: 504 }); }); });
     });
   });

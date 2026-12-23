@@ -36,7 +36,7 @@
     if (navigator.onLine === false) { location.href = urlStr; return; }              // 인터넷 없음 — 화면째 열면 서비스워커가 저장해 둔 것을 보여 줌
     if (tabbody) tabbody.classList.add('ph-loading');
     var ctl = window.AbortController ? new AbortController() : null, slow = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : 0;   // 너무 느리면 저장해 둔 화면이라도 (아래 catch)
-    fetch(urlStr + sep + 'partial=1', { headers: { 'X-PH-Partial': '1' }, credentials: 'same-origin', signal: ctl ? ctl.signal : undefined })
+    fetch(urlStr + sep + 'partial=1&_b=' + encodeURIComponent(window.PH_BUILD || ''), { headers: { 'X-PH-Partial': '1' }, credentials: 'same-origin', signal: ctl ? ctl.signal : undefined })
       .then(function (r) {
         clearTimeout(slow);
         var ct = r.headers.get('content-type') || '';

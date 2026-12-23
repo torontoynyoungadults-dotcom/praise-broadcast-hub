@@ -44,7 +44,7 @@ require.cache[tcPath] = { id: tcPath, filename: tcPath, loaded: true, exports: O
   const BASE = 'http://127.0.0.1:' + server.address().port;
   const sun = week.normalizeDate(null);
   const post = (p, body) => fetch(BASE + p, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-PH-Partial': '1' }, body: new URLSearchParams(Object.assign({ team: TEAM, date: sun }, body)).toString() });
-  const getHtml = async () => { const r = await fetch(BASE + '/conti?team=' + TEAM + '&date=' + sun + '&partial=1', { headers: { 'X-PH-Partial': '1' } }); const j = await r.json().catch(() => null); return (j && j.html) || ''; };
+  const getHtml = async () => { const r = await fetch(BASE + '/conti?team=' + TEAM + '&date=' + sun + '&partial=1&_b=' + require('../lib/pageShell').ASSET_BUILD, { headers: { 'X-PH-Partial': '1' } }); const j = await r.json().catch(() => null); return (j && j.html) || ''; };
   const badge = async () => (await (await fetch(BASE + '/conti/changes.json?team=' + TEAM)).json()).n;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -101,7 +101,7 @@ require.cache[tcPath] = { id: tcPath, filename: tcPath, loaded: true, exports: O
   html = await getHtml();
   ok(/빠졌어요/.test(html), '"빠졌어요" 알림');
   const other = week.shiftWeek(sun, 1);
-  const r2 = await fetch(BASE + '/conti?team=' + TEAM + '&date=' + other + '&partial=1', { headers: { 'X-PH-Partial': '1' } });
+  const r2 = await fetch(BASE + '/conti?team=' + TEAM + '&date=' + other + '&partial=1&_b=' + require('../lib/pageShell').ASSET_BUILD, { headers: { 'X-PH-Partial': '1' } });
   ok(!/cn-chg"/.test(((await r2.json()) || {}).html || ''), '다른 주 콘티에는 이 알림이 안 보임');
 
   server.close();

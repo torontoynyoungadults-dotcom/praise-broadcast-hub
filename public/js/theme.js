@@ -92,6 +92,7 @@
 })();
 
 /* 새 버전 안내 — 앱을 켜 둔 채로 새 버전이 올라오면 화면 아래에 "새 버전 · 눌러서 적용" (새로고침 단추를 찾지 않아도 되게).
+ * 10분 넘게 다른 일을 하다 돌아왔고 쓰거나 고치는 중이 아니면 안내 없이 바로 새로 엶. (안내를 무시하고 탭을 눌러도 lib/spa.js 가 화면째 새로 열리게 함 — 새 내용에 옛 디자인이 섞이지 않게)
  * 지금 화면의 빌드(맨 아래 구석 #phBuild) 와 서버(/version.json) 를 앱으로 돌아올 때마다(5분에 한 번까지) 비교. 라이브 악보 화면에서는 예배 중이라 띄우지 않음. */
 (function () {
   if (window.__phVerBound) return; window.__phVerBound = true;
@@ -99,7 +100,15 @@
   var mine = String(el.textContent || '').replace(/^#/, '').split(' · ')[0].trim();
   if (!mine || mine === 'dev') return;
   if (/\/conti\/(practice|stage)/.test(location.pathname)) return;
-  var last = 0, shown = false;
+  var last = 0, shown = false, hidAt = 0, away = 0;
+  function busy() {
+    var a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    if (document.documentElement.classList.contains('cn-editing') || document.querySelector('dialog[open]')) return true;
+    if (window.YNYtPrac && window.YNYtPrac.isOpen()) return true;
+    if ([].some.call(document.querySelectorAll('audio, video'), function (m) { return !m.paused; })) return true;
+    return [].some.call(document.querySelectorAll('textarea, input[type=text]'), function (i) { return i.value !== i.defaultValue; });
+  }
   function show() {
     if (shown) return; shown = true;
     var b = document.createElement('button');
@@ -112,10 +121,13 @@
     if (shown || document.hidden || Date.now() - last < 5 * 60 * 1000) return;
     last = Date.now();
     fetch((window.PH_BASE || '') + '/version.json', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); })
-      .then(function (j) { if (j && j.b && j.b !== 'dev' && j.b !== mine) show(); }).catch(function () {});
+      .then(function (j) { if (j && j.b && j.b !== 'dev' && j.b !== mine) { if (away > 600000 && !busy()) location.reload(); else show(); } }).catch(function () {});
   }
-  document.addEventListener('visibilitychange', check);
-  window.addEventListener('focus', check);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hidAt = Date.now(); return; }
+    away = hidAt ? Date.now() - hidAt : 0; hidAt = 0; check();
+  });
+  window.addEventListener('focus', function () { if (!hidAt) check(); });
   setTimeout(check, 60 * 1000);
 })();
 

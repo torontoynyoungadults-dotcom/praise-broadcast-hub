@@ -37,7 +37,7 @@ require.cache[tcPath] = { id: tcPath, filename: tcPath, loaded: true, exports: O
   const server = http.createServer(app); await new Promise((r) => server.listen(0, r));
   const BASE = 'http://127.0.0.1:' + server.address().port;
   const sun = week.normalizeDate(null);
-  const page = async () => { const r = await fetch(BASE + '/conti?team=' + TEAM + '&date=' + sun + '&partial=1', { headers: { 'X-PH-Partial': '1' } }); const j = await r.json().catch(() => null); return j && j.html ? j.html : ''; };
+  const page = async () => { const r = await fetch(BASE + '/conti?team=' + TEAM + '&date=' + sun + '&partial=1&_b=' + require('../lib/pageShell').ASSET_BUILD, { headers: { 'X-PH-Partial': '1' } }); const j = await r.json().catch(() => null); return j && j.html ? j.html : ''; };
 
   let html = await page();
   ok(html.length > 500 && !/cn-guestday/.test(html), '팀원만 서는 날 — 객원 링크 칸이 없음');
