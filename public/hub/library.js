@@ -102,7 +102,7 @@ var YNPlayer = (function () {
     $('plrP').disabled = qi <= 0; $('plrN').disabled = qi < 0 || qi >= queue.length - 1;
     try {
       if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: item.title || '녹음', artist: item.sub || '찬양방송팀', album: '청년1부 찬양팀' });
+        navigator.mediaSession.metadata = new MediaMetadata({ title: item.title || '녹음', artist: item.sub || '찬양방송팀', album: 'YN 3부 찬양팀' });
         navigator.mediaSession.setActionHandler('play', function () { a.play(); });
         navigator.mediaSession.setActionHandler('pause', function () { a.pause(); });
         navigator.mediaSession.setActionHandler('seekbackward', function () { skip(-15); });

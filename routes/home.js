@@ -58,6 +58,8 @@ body{font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic 
 .ln-g:hover{background:#F3F1EA}.ln-g:active{transform:scale(.99)}
 .ln-g:focus-visible{outline:2px solid #C6A664;outline-offset:3px}
 .ln-err{margin:-8px 0 0;padding:10px 12px;border:1px solid #C9A9A0;background:#FBF1EE;color:#7A2E1E;font-size:13px;line-height:1.5}
+.ln-guest{margin:-6px 0 0;font-size:14px;line-height:1.65;color:#5C635F;word-break:keep-all}
+.ln-guest b{color:#0F1A16;font-weight:600}
 .ln-list{list-style:none;margin:0;padding:0;border-top:1px solid #E4E0D6}
 .ln-list li{display:flex;align-items:baseline;gap:14px;padding:13px 0;border-bottom:1px solid #E4E0D6}
 .ln-list .n{font-family:'MaruBuri',serif;font-size:13px;color:#9A7B3C;width:18px;flex:none}
@@ -94,7 +96,7 @@ body{font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic 
 <body>
 <div class="ln">
   <header class="ln-h">
-    <p class="ln-eye">토론토영락교회 · 청년1부</p>
+    <p class="ln-eye">토론토영락교회</p>
     <div class="ln-mid">
       <img src="/icons/mark.svg" alt="">
       <h1>YN 3부<br> 찬양팀</h1>
@@ -105,15 +107,16 @@ body{font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic 
   </header>
   <main class="ln-m">
     <div class="ln-in">
-      <div class="ln-hd"><h2>로그인</h2><p>팀원으로 등록된 Google 계정으로 들어와 주세요.</p></div>
+      <div class="ln-hd"><h2>로그인</h2><p>처음이시면 로그인한 뒤 바로 가입할 수 있어요.</p></div>
       <a class="ln-g" href="/auth/google">${GOOGLE_G}Google 계정으로 로그인</a>
+      <p class="ln-guest"><b>객원 멤버로 섬기시는 분도 가입할 수 있어요.</b><br>가입 화면에서 「객원 멤버로 가입」을 체크해 주세요.</p>
       ${err ? `<p class="ln-err" role="alert">${esc(err)}</p>` : ''}
       <ul class="ln-list">
         ${item('01', '주일 콘티 · 연습 콘티', '곡 순서 · 송폼 · 유튜브 · 녹음')}
         ${item('02', '라이브 악보', '키 바꾸기 · 클릭 · 필기, 아이패드로')}
         ${item('03', '나의 섬김 일정', '연습 · 주일 편성 알림과 캘린더')}
       </ul>
-      <p class="ln-foot">팀원으로 등록된 Google 계정만 들어올 수 있어요<br>650 McNicoll Ave · 토론토영락교회 본당</p>
+      <p class="ln-foot">3부 찬양팀원과 객원 멤버를 위한 앱이에요<br>650 McNicoll Ave · 토론토영락교회 본당</p>
     </div>
   </main>
 </div>

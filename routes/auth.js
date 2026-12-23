@@ -134,7 +134,7 @@ router.get('/signup', async (req, res) => {
       </div>
       <div class="ph-field">
         <label class="ph-chip" style="display:inline-flex;"><input type="checkbox" name="객원" value="1"><span>객원 멤버로 가입</span></label>
-        <p class="ph-msg" style="margin-top:6px;">객원 멤버는 팀원 명단에 없어도 가입할 수 있고, <b>스케줄에 서는 날</b>의 콘티 · 라이브 악보 · 필기 · 댓글과 공지를 볼 수 있어요.</p>
+        <p class="ph-msg" style="margin-top:6px;">객원 멤버는 팀원 명단에 없어도 가입할 수 있고, <b>스케줄에 서는 날</b>의 콘티 · 라이브 악보 · 필기와 공지를 볼 수 있어요.</p>
       </div>
       <div class="ph-field">
         <label>프로필 사진 (선택)</label>
