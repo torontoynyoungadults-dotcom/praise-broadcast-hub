@@ -194,11 +194,7 @@ router.post(['/b/:token/comments', '/g/:token/comments'], gate, async (req, res)
    로그인 화면(routes/conti.js)의 makePackage()를 그대로 쓰되, 확정하기 · 악보 영역 조정 같은 "고치는" 기능은 없음 —
    public/js/pkgpreview.js 가 data-readonly="1" 를 보고 그 버튼들을 숨깁니다. */
 const guestPkgJobs = new Map();                   // 만드는 중인 PDF — 진행률용 (10분 뒤 정리), 로그인 화면과 별도 보관
-function sendGuestPdf(res, r) {
-  res.set({ 'Content-Type': 'application/pdf', 'Content-Length': String(r.pdf.length), 'Cache-Control': 'private, no-store',
-    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(r.name)}.pdf` });
-  res.send(r.pdf);
-}
+const sendGuestPdf = (req, res, r) => require('../lib/sendPdf')(req, res, r.pdf, r.name);
 router.get(['/b/:token/conti/package/start', '/g/:token/conti/package/start'], gate, (req, res) => {
   res.set('Cache-Control', 'no-store');
   const { team } = req.guest;
@@ -217,13 +213,13 @@ router.get(['/b/:token/conti/package/status', '/g/:token/conti/package/status'],
   res.set('Cache-Control', 'no-store');
   const j = guestPkgJobs.get(String(req.query.id || ''));
   if (!j || j.team !== req.guest.team) return res.status(404).json({ gone: true });
-  res.json({ pct: Math.round(j.pct * 100), label: j.label, done: j.done, err: j.err });
+  res.json({ pct: Math.round(j.pct * 100), label: j.label, done: j.done, err: j.err, name: j.result ? j.result.name : '' });
 });
 router.get(['/b/:token/conti/package.pdf', '/g/:token/conti/package.pdf'], gate, async (req, res) => {
   try {
     const j = guestPkgJobs.get(String(req.query.job || ''));
     if (!j || j.team !== req.guest.team || !j.result) return res.status(404).type('text').send('만든 PDF를 찾지 못했어요. 다시 만들어 주세요.');
-    sendGuestPdf(res, j.result);
+    sendGuestPdf(req, res, j.result);
   } catch (e) {
     console.error('[방송팀 PDF 패키지 실패]', e && e.stack || e);
     if (!res.headersSent) res.status(500).type('text').send('PDF 패키지를 만들지 못했어요. 잠시 뒤 다시 해 주세요.');

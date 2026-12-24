@@ -40,6 +40,8 @@ const kakaoLib = require('../lib/kakao');
 const youtube = require('../lib/youtube');
 const sheetSearch = require('../lib/sheetSearch');
 const pkgPdf = require('../lib/pkgPdf');
+const pkgWorker = require('../lib/pkgWorker');
+const sendPdfFile = require('../lib/sendPdf');
 const fileBytes = require('../lib/fileBytes');
 const pageSpec = require('../lib/pageSpec');
 const sheetHeaders = require('../lib/sheetHeaders');
@@ -1805,7 +1807,7 @@ function teamAnnos(team, scope, link) {
     return by;
   } catch (e) { return null; }
 }
-async function makePackage(req, onProgress) {
+async function buildPackageNow(req, onProgress) {
   {
     const t0 = Date.now();
     const team = req.ctx.current;
@@ -1835,17 +1837,58 @@ async function makePackage(req, onProgress) {
     const tFetched = Date.now();
     const pr = pinfo.p && (pinfo.p.none || pinfo.p.date) ? pinfo.p : null;
     const times = await timesFor(team, eventRow);
-    const pdf = await pkgPdf.build({
+    const pdf = await pkgWorker.build({
       church: process.env.CHURCH_NAME || '토론토영락교회', team, date, eventName: eventRow ? String(eventRow['이름'] || '') : '',
       title: eventRow ? String(eventRow['이름'] || '') + ' 찬양 콘티' : '주일예배 찬양 콘티',
       practice: pr ? { date: pr.date, note: pr.note, none: pr.none } : null, times, members, songs, files, qrUrl, qrCount: ids.length, annos: annoOn, onProgress,
-    }, sheetSearch.imagesToPdf);
+    });
     console.log(`[PDF 패키지] ${team} ${date} — 악보 받기 ${tFetched - t0}ms · 만들기 ${Date.now() - tFetched}ms · ${(pdf.length / 1024) | 0}KB`);
     const name = `${team} 콘티 ${date}${eventRow ? ' ' + eventRow['이름'] : ''}`.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim();
     const sig = pkgSig({ w, members, pr, times, title: eventRow ? String(eventRow['이름'] || '') : '', date, team, scope });
     return { pdf, name, sig, date, event: scope.event };
   }
 }
+
+/**
+ * 악보 PDF — 바뀐 것이 없으면(지문이 같으면) 만들어 둔 것을 바로. 지금 만드는 중이면 그것을 같이 기다림.
+ * 서버 메모리에 최근 몇 개만 (합쳐서 50MB까지)
+ */
+const pkgKept = new Map();                                    // 팀|예배|필기 → { sig, p, r, on:Set, last }
+async function makePackage(req, onProgress) {
+  const c = await pkgContext(req), anno = String((req.query && req.query.anno)) !== '0';
+  if (anno) { try { const fl = req.app && req.app.get('rtFlush'); if (fl) fl(); } catch (e) { /* 저장된 필기까지만 */ } }
+  const key = [c.team, c.scope.event, c.scope.date, anno ? 1 : 0].join('|');
+  await ensureClosingHymn(c.team, c.scope, c.eventRow);
+  await require('../lib/closingNotes').inherit(c.team, c.scope);
+  const sig = await sigNow(c);
+  let e = pkgKept.get(key);
+  if (!e || e.sig !== sig) {
+    e = { sig, on: new Set(), r: null, last: 0 }; pkgKept.set(key, e);
+    const mine = e;
+    mine.p = buildPackageNow(req, (p, label) => mine.on.forEach((f) => { try { f(p, label); } catch (x) { /* 화면 하나의 문제 */ } })).then((r) => { mine.r = r; mine.sig = r.sig; mine.on.clear(); trimKept(mine); return r; });
+    mine.p.catch(() => { if (pkgKept.get(key) === mine) pkgKept.delete(key); });
+  }
+  e.last = Date.now(); if (onProgress && !e.r) e.on.add(onProgress);
+  return e.p;
+}
+function trimKept(keep) {
+  let sum = 0;
+  Array.from(pkgKept.entries()).filter(([, e]) => e.r).sort((a, b) => (b[1] === keep) - (a[1] === keep) || b[1].last - a[1].last).forEach(([k, e], i) => { sum += e.r.pdf.length; if (i && (i >= 4 || sum > 50 * 1024 * 1024)) pkgKept.delete(k); });
+}
+/** 콘티를 보고 있는 동안 미리 만들어 둠 → 「PDF 악보」 를 누르면 바로. 한 번에 하나만 · 앞으로의 예배만 */
+let warming = false;
+router.get('/conti/package/warm', requireTeam, async (req, res) => {
+  res.set('Cache-Control', 'no-store').status(204).end();
+  if (warming) return; warming = true;
+  try {
+    const c = await pkgContext(req); if (!c.date || c.date < week.todayStr()) return;
+    const w = await loadWeek(c.team, c.scope); if (!w.sheets.some((f) => f['파일링크'])) return;
+    const row = await savedRow(c.team, c.scope);
+    if (row && row['시그니처'] === await sigNow(c, w)) await fileBytes.get(row['파일링크']);          // 저장해 둔 것이 그대로면 그 파일만 미리 받아 둠
+    else await makePackage(req, null);
+  } catch (e) { console.error('[악보 PDF 미리 만들기 실패]', e && e.message); }
+  finally { warming = false; }
+});
 
 /**
  * 화면 밖에서(자동 메일 등) 그 예배의 악보 PDF 패키지를 만듦 — 콘티 화면의 「PDF 악보」와 같은 것 (팀 필기 포함).
@@ -1917,11 +1960,7 @@ async function savedRow(team, scope) {
 }
 
 const pkgJobs = new Map();                      // 만드는 중인 PDF — 진행률을 화면에 보여 주려고 (10분 뒤 정리)
-function sendPdf(res, r) {
-  res.set({ 'Content-Type': 'application/pdf', 'Content-Length': String(r.pdf.length), 'Cache-Control': 'private, no-store',
-    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(r.name)}.pdf` });
-  res.send(r.pdf);
-}
+const sendPdf = (req, res, r) => sendPdfFile(req, res, r.pdf, r.name);
 router.get('/conti/package/start', requireTeam, (req, res) => {
   res.set('Cache-Control', 'no-store');
   for (const [k, j] of pkgJobs) if (Date.now() - j.at > 600000) pkgJobs.delete(k);
@@ -1931,13 +1970,14 @@ router.get('/conti/package/start', requireTeam, (req, res) => {
   makePackage(req, (p, label) => { if (p > job.pct) job.pct = Math.min(0.99, p); if (label) job.label = label; })
     .then((r) => { job.result = r; job.pct = 1; job.done = true; job.label = '완료'; })
     .catch((e) => { console.error('[PDF 패키지 실패]', e && e.stack || e); job.err = true; job.done = true; });
-  res.json({ id });
+  const t = setTimeout(() => { if (!res.headersSent) res.json({ id }); }, 700);      // 만들어 둔 것이 있으면 금방 끝남 — 그러면 물어보기를 건너뛰게 done 으로
+  const tick = setInterval(() => { if (job.done || res.headersSent) { clearInterval(tick); clearTimeout(t); if (!res.headersSent) res.json({ id, done: job.done && !job.err, name: job.result ? job.result.name : '' }); } }, 15);
 });
 router.get('/conti/package/status', requireTeam, (req, res) => {
   res.set('Cache-Control', 'no-store');
   const j = pkgJobs.get(String(req.query.id || ''));
   if (!j || j.team !== req.ctx.current) return res.status(404).json({ gone: true });
-  res.json({ pct: Math.round(j.pct * 100), label: j.label, done: j.done, err: j.err });
+  res.json({ pct: Math.round(j.pct * 100), label: j.label, done: j.done, err: j.err, name: j.result ? j.result.name : '' });
 });
 
 /** 지금 상태의 지문 — PDF 를 만들지 않고 계산 (저장해 둔 PDF 와 비교) */
@@ -1987,7 +2027,7 @@ router.get('/conti/package/saved', requireTeam, async (req, res) => {
     const c = await pkgContext(req);
     const row = await savedRow(c.team, c.scope);
     if (!row) return res.json({ saved: false });
-    res.json({ saved: true, by: row['확정자'], at: row['확정시각'], auto: row['확정자'] === '자동 저장', stale: (await sigNow(c)) !== row['시그니처'] });
+    res.json({ saved: true, name: String(row['파일명'] || '콘티'), by: row['확정자'], at: row['확정시각'], auto: row['확정자'] === '자동 저장', stale: (await sigNow(c)) !== row['시그니처'] });
   } catch (e) { console.error('[확정 PDF 확인 실패]', e.message); res.json({ saved: false }); }
 });
 
@@ -2034,14 +2074,14 @@ router.get('/conti/package.pdf', requireTeam, async (req, res) => {
       const row = await savedRow(team, scope);
       const buf = row ? await fileBytes.get(row['파일링크']) : null;
       if (!buf) return res.status(404).type('text').send('확정한 PDF를 찾지 못했어요.');
-      return sendPdf(res, { pdf: buf, name: String(row['파일명'] || '콘티') });
+      return sendPdf(req, res, { pdf: buf, name: String(row['파일명'] || '콘티') });
     }
     if (req.query.job) {
       const j = pkgJobs.get(String(req.query.job));
       if (!j || j.team !== req.ctx.current || !j.result) return res.status(404).type('text').send('만든 PDF를 찾지 못했어요. 다시 만들어 주세요.');
-      return sendPdf(res, j.result);
+      return sendPdf(req, res, j.result);
     }
-    sendPdf(res, await makePackage(req, () => {}));
+    sendPdf(req, res, await makePackage(req, () => {}));
   } catch (e) {
     console.error('[PDF 패키지 실패]', e && e.stack || e);
     if (!res.headersSent) res.status(500).type('text').send('PDF 패키지를 만들지 못했어요. 잠시 뒤 다시 해 주세요.');

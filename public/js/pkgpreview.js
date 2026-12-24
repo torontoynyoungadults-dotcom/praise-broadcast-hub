@@ -142,12 +142,6 @@
     };
   }
 
-  function nameFromHeaders(r) {
-    var cd = r.headers.get('content-disposition') || '', m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
-    try { return m ? decodeURIComponent(m[1]) : state.name; } catch (e) { return state.name; }
-  }
-
-
   /* ---- 확정: 한 번 만들어 확정하면 다음부터는 만들지 않고 바로 내려받음 ---- */
   function baseQs() { var q = new URLSearchParams(state.href.replace(/^[^?]*\?/, '')); q.delete('crop'); return q; }
   function fmtAt(iso) { try { var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } catch (e) { return ''; } }
@@ -201,15 +195,36 @@
   }
   function loadSaved(info, my) {
     state.mode = 'saved'; state.savedInfo = info; svShow(); setBar(40, '확정된 PDF를 불러오는 중');
-    return fetch(state.base + '/package.pdf?saved=1&' + baseQs().toString(), { credentials: 'same-origin' }).then(function (r) {
-      if (!r.ok) throw new Error('gone'); state.name = nameFromHeaders(r); return r.blob();
-    }).then(function (blob) {
-      if (my !== state.token) return;
-      state.blob = blob; $('[data-pkp="dl"]').disabled = false; $('[data-pkp="print"]').disabled = false; $('[data-pkp="drive"]').disabled = false;
-      msg('미리보는 중…');
-      return Promise.all([loadPdfjs(), blob.arrayBuffer()]).then(function (v) { return v[0].getDocument({ data: new Uint8Array(v[1]) }).promise; }).then(function (doc) { return render(doc, my); });
+    if (info.name) state.name = info.name;
+    return show(state.base + '/package.pdf?saved=1&' + baseQs().toString(), my).then(function () {
     }).catch(function () { if (my !== state.token) return; state.mode = ''; state.savedInfo = null; svHide(); run(); });   // 확정본을 못 읽으면 새로 만듦
   }
+
+  /* 다 받기 전에 첫 장부터 그림 (서버가 조각으로 보내 줌). 다 받으면 다운로드 · 인쇄가 켜짐 */
+  function show(url, my, onOpen) {
+    return loadPdfjs().then(function (lib) { return lib.getDocument({ url: url, rangeChunkSize: 262144 }).promise; }).then(function (doc) {
+      if (my !== state.token) { doc.destroy(); return; }
+      if (onOpen) onOpen();
+      var all = doc.getData().then(function (d) {
+        if (my !== state.token) return;
+        state.blob = new Blob([d], { type: 'application/pdf' });
+        $('[data-pkp="dl"]').disabled = false; $('[data-pkp="print"]').disabled = false; $('[data-pkp="drive"]').disabled = false;
+      });
+      return Promise.all([render(doc, my), all]);
+    });
+  }
+  /* 콘티를 보고 있으면 조금 뒤 서버가 미리 만들어 둠 → 누르면 바로 */
+  var warmT = 0, warmed = {};
+  function warm() {
+    clearTimeout(warmT);
+    warmT = setTimeout(function () {
+      var b = document.querySelector('[data-pkg-open]:not([data-readonly="1"])'), href = b && !b.disabled && b.getAttribute('data-href');
+      if (!href || document.hidden || navigator.onLine === false || document.documentElement.classList.contains('cn-editing') || Date.now() - (warmed[href] || 0) < 120000) return;
+      warmed[href] = Date.now();
+      fetch(href.replace('/package.pdf', '/package/warm'), { credentials: 'same-origin' }).catch(function () {});
+    }, 3000);
+  }
+  document.addEventListener('ph:content-updated', warm); warm();
 
   function setBar(pct, label) {
     var m = $('.pkp-msg'); m.hidden = false; m.classList.remove('bad');
@@ -227,6 +242,8 @@
     var t0 = Date.now(), shown = 2;
     // 서버가 진행률을 알려 줘요. 화면의 숫자는 서버 값과 시간 경과 중 큰 쪽(작업 구간 사이에도 멈춘 것처럼 보이지 않게 조금씩 올라감)
     fetch(state.base + '/package/start?' + qs, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('start'); return r.json(); }).then(function (j) {
+      if (j.name) state.name = j.name;
+      if (j.done) return j.id;                                              // 만들어 둔 것이 있음
       var id = j.id, label = '준비 중', server = 0;
       return new Promise(function (ok, no) {
         var anim = setInterval(function () {
@@ -242,7 +259,7 @@
             server = Math.max(server, st.pct); label = st.label || label;
             if (server > shown) shown = server;
             setBar(shown, label + ' · ' + Math.round((Date.now() - t0) / 1000) + '초');
-            if (st.done) { clearInterval(anim); return ok(id); }
+            if (st.done) { if (st.name) state.name = st.name; clearInterval(anim); return ok(id); }
             setTimeout(poll, 500);
           }).catch(function (e) { clearInterval(anim); no(e); });
         })();
@@ -250,16 +267,7 @@
     }).then(function (id) {
       if (!id || my !== state.token) return;
       setBar(99, '불러오는 중'); state.jobId = id;
-      return fetch(state.base + '/package.pdf?team=' + encodeURIComponent(teamOf()) + '&job=' + id, { credentials: 'same-origin' }).then(function (r) {
-        if (!r.ok) throw new Error('http'); state.name = nameFromHeaders(r); return r.blob();
-      }).then(function (blob) {
-        if (my !== state.token) return;
-        state.blob = blob; state.mode = 'fresh'; svShow();
-        $('[data-pkp="dl"]').disabled = false; $('[data-pkp="print"]').disabled = false; $('[data-pkp="drive"]').disabled = false;
-        msg('미리보는 중…');
-        return Promise.all([loadPdfjs(), blob.arrayBuffer()]).then(function (v) { return v[0].getDocument({ data: new Uint8Array(v[1]) }).promise; })
-          .then(function (doc) { return render(doc, my); });
-      });
+      return show(state.base + '/package.pdf?team=' + encodeURIComponent(teamOf()) + '&job=' + id, my, function () { state.mode = 'fresh'; svShow(); });
     }).catch(function () { if (my === state.token) fail(); });
   }
 

@@ -86,6 +86,25 @@ const dh = require(path.join(ROOT, 'lib/dateHead'));
     await page.click('[data-pkp="close"]'); ok(await page.locator('.pkp-back.on').count() === 0, '  닫힘');
   }
   await page.goto(BASE + '/conti?' + Q); await page.route(/package\/start/, (r) => r.fulfill({ status: 500, body: 'x' })); await page.locator('[data-pkg-open]').first().click(); await page.waitForFunction(() => /만들지 못했어요/.test(document.querySelector('.pkp-msg').textContent), null, { timeout: 8000 }); ok(true, '못 만들면 멈추지 않고 안내');
+  await page.unroute(/package\/start/);
+  console.log('■ 빠르게 — 만들어 둔 것 다시 쓰기 · 미리 만들기');
+  const P = require(path.join(ROOT, 'lib/pkgPdf')), fb = require(path.join(ROOT, 'lib/fileBytes')), real = fb.get, noise = require('crypto'); const F = {};
+  for (const [i, id] of ['A', 'B', 'C', 'D'].entries()) {
+    const d = await PDFDocument.create(), g = d.addPage([612, 792]); for (let k = 0; k < 40; k++) g.drawLine({ start: { x: 60, y: 700 - k * 15 }, end: { x: 550, y: 700 - k * 15 } });
+    F['/sheet/PKGTEST' + id + '0000'] = await P.buildSongSheet({ kind: '콘티', no: i + 1, title: '곡' + id, team: '', key: 'G', bpm: '70', form: 'V-C' }, { buf: Buffer.from(await d.save()), crop: '0,0,1,1' }, null);
+    rowsOf('악보저장소').push({ ID: 'PK' + id, 팀ID: TEAM, 날짜: DATE, 행사ID: '', 곡ID: id, 제목: 's' + id, 파일링크: '/sheet/PKGTEST' + id + '0000' });
+  }
+  fb.get = async (l) => { if (F[l]) await sleep(400); return F[l] || real(l); };
+  let builds = 0; const lg = console.log; console.log = (...x) => { if (/^\[PDF 패키지\]/.test(String(x[0]))) builds++; else lg(...x); };
+  const api = async (u) => page.evaluate(async (x) => { const r = await fetch(x); return r.headers.get('content-type').includes('json') ? r.json() : r.status; }, BASE + u);
+  await page.goto(BASE + '/conti?' + Q); await page.waitForResponse(/package\/warm/, { timeout: 8000 }); for (let i = 0; i < 40 && !builds; i++) await sleep(200); ok(builds === 1, '콘티를 보고 있으면 서버가 미리 만들어 둠', builds);
+  let t = Date.now(); await page.locator('[data-pkg-open]').first().click(); await page.waitForFunction(() => { const c = document.querySelector('.pkp-page canvas'); return c && c.width > 100; }); const first = Date.now() - t; ok(await seen(), '모두 그려짐'); ok(first < 1500 && builds === 1, '누르면 바로 첫 장 (' + first + 'ms · 새로 만들지 않음)'); const n0 = await page.locator('.pkp-page').count(); ok(n0 >= 5, '표지 + 악보', n0); await page.waitForFunction(() => !document.querySelector('[data-pkp="dl"]').disabled);
+  await page.evaluate(() => { const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__dl = this.download; return c.call(this); }; });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-pkp="dl"]')]); const got = require('fs').readFileSync(await dl.path()), pd = await PDFDocument.load(got); ok(pd.getPageCount() === n0 && /콘티 2.*\.pdf$/.test(await page.evaluate(() => window.__dl)), '다운로드한 파일도 온전 · 이름', [pd.getPageCount(), await page.evaluate(() => window.__dl), got.length]); ok(got.length < 3.2e6, '글꼴이 겹쳐 들어가지 않음', got.length);
+  const st = await api('/conti/package/start?' + Q); ok(st.done === true && builds === 1, '또 만들어도 바로 끝남', st);
+  const rg = await page.evaluate(async (u) => { const r = await fetch(u, { headers: { Range: 'bytes=0-99' } }); return [r.status, r.headers.get('content-range'), (await r.arrayBuffer()).byteLength]; }, BASE + '/conti/package.pdf?team=' + TEAM + '&job=' + st.id); ok(rg[0] === 206 && rg[2] === 100, '조각으로 받기', rg);
+  rowsOf('찬양콘티').find((r) => r['ID'] === 'A')['Key'] = 'E'; const s2 = await api('/conti/package/start?' + Q); for (let i = 0; i < 60 && !(await api('/conti/package/status?id=' + s2.id)).done; i++) await sleep(100); ok(builds === 2, '콘티가 바뀌면 새로 만듦', builds);
+  const both = await Promise.all([api('/conti/package/start?anno=0&' + Q), api('/conti/package/start?anno=0&' + Q)]); for (let i = 0; i < 60 && !(await api('/conti/package/status?id=' + both[1].id)).done; i++) await sleep(100); ok(builds === 3, '두 사람이 같이 눌러도 한 번만', builds); console.log = lg;
   ok(!errs.length, '화면 오류 없음', errs);
   await br.close(); console.log(`\n통과 ${pass} · 실패 ${fail}`); if (fail) console.log('실패:', fails.join(' | '));
   process.exit(fail ? 1 : 0);
