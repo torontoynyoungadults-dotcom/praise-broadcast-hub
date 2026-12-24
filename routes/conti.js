@@ -29,6 +29,7 @@ const { positionIconSvg } = require('../lib/positionIcons');
 const rosterPicker = require('../lib/rosterPicker');
 const schedLog = require('../lib/scheduleLog');
 const contiLog = require('../lib/contiLog');
+const afterSermon = require('../lib/afterSermon');
 // public/worship/formb.js(church-app)를 그대로 옮긴 파일 — Node에서도 그대로 동작(UMD)하므로 서버 쪽 "보기 좋게" 표시에도 재사용
 const YNForm = require('../public/js/formb.js');
 
@@ -215,6 +216,7 @@ async function loadWeek(team, scope) {
     conti: list.filter((r) => r['구분'] !== '결단' && r['구분'] !== '폐회송').sort(order),
     final: list.filter((r) => r['구분'] === '결단').sort(order),
     closing: list.filter((r) => r['구분'] === '폐회송').sort(order),
+    after: await afterSermon.get(team, scope),                             // 설교 후 찬양 안내 (기본: 찬송가 · 기도 반주는 마지막 곡)
     sheets: mine(sheets),
     recs: mine(recs),
     // 다른 날짜에 올린 참고 음원(MP3) — 제목이 똑같은 곡이면 여기서도 들음 (라이브 악보와 같은 규칙, 최근 것부터)
@@ -618,6 +620,7 @@ function kakaoFor({ date, scope, eventRow, pinfo, w, byPos, infoMap }) {
     date, event: scope.event && eventRow ? { name: eventRow['이름'] } : null, practice: pinfo && pinfo.p && pinfo.p.date && !pinfo.p.none ? pinfo.p : null, slots: slotNames,
     songs: w.conti.map((r) => ({ title: r['제목'], team: r['팀'], key: r['Key'], form: kakaoLib.formText(r['송폼']), note: r['비고'], link: r['유튜브'] })),
     finals: w.final.map((r) => ({ title: r['제목'], key: r['Key'], link: r['유튜브'] })),
+    after: w.conti.length && afterSermon.visible(w.after, w.final.length) ? afterSermon.text(w.after, lastTitle(w)) : '',
     closings: w.closing.map((r) => ({ title: r['제목'], key: r['Key'], link: r['유튜브'] })),
   });
 }
@@ -984,6 +987,19 @@ function songForm(kind, team, scope, roster, byPos, open) {
   <div data-a13-p="new" hidden>${addOneForm(kind, team, scope, roster, byPos, true)}</div>
   </div>`;
 }
+const lastTitle = (w) => (w.conti.length ? String(w.conti[w.conti.length - 1]['제목'] || '') : '');
+/** 「설교 후」 줄 — 기본 안내(찬송가 · 기도 반주는 마지막 곡)와 그 자리에서 바꾸기 */
+function afterRow(team, scope, w) {
+  const n = w.after || { m: '' }, last = lastTitle(w), now = afterSermon.words(n, last), def = afterSermon.words({ m: '' }, last), lst = afterSermon.words({ m: 'last' }, last);
+  const opt = (v, main, sub) => `<label><input type="radio" name="m" value="${v}"${n.m === v ? ' checked' : ''}><span><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
+  return `<div class="c2-none c2-aft"><span>설교 후</span><details><summary><span class="c2-aftw"><b>${esc(now.main)}</b>${now.sub ? `<small>${esc(now.sub)}</small>` : ''}</span><i>바꾸기</i></summary>
+      <form method="post" action="/conti/after-sermon" class="c2-aftf"><input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}
+        ${opt('', def.main + ' (기본)', def.sub)}${opt('last', lst.main, lst.sub)}${opt('text', '다른 곡 · 직접 적기', '')}
+        <input type="text" name="t" value="${esc(n.t || '')}" maxlength="${afterSermon.MAX}" placeholder="예: 은혜 1절 부르고 기도" aria-label="설교 후 찬양 직접 적기">
+        <button class="ph-btn pri" type="submit">저장</button>
+        ${w.final.length ? '' : '<p>악보나 유튜브까지 넣을 곡이면 「콘티 고치기」의 「설교 후 찬양 올리기」로 올려 주세요.</p>'}
+      </form></details></div>`;
+}
 /** 「찬양」 카드 — 곡 목록 하나에 콘티 · 설교 후 · 폐회송까지. 올리기 · 변경기록 · 순서 · 고치기는 「콘티 고치기」 를 눌렀을 때만 */
 function songsCard({ team, scope, w, songCtx, roster, byPos, histHref, chPick }) {
   const empty = !w.conti.length, one = (x, kind) => songCard(x, Object.assign({ index: 1, kind }, songCtx));
@@ -998,7 +1014,7 @@ function songsCard({ team, scope, w, songCtx, roster, byPos, histHref, chPick })
       <div class="cn-rbtns"><button type="button" class="cn-mini" data-cn-rcancel>취소</button><button type="submit" class="cn-mini pri">순서 저장</button></div>
     </form>` : ''}
     <div class="cn-songs" data-cn-sortable>${empty ? '<p class="ph-sub cn-empty">아직 곡이 없어요. 인도자가 곡을 올리면 알림으로 알려 드려요.</p>' : w.conti.map((x, i) => songCard(x, Object.assign({ index: i + 1, kind: '콘티' }, songCtx))).join('')}</div>
-    <div class="c2-after">${w.final.length ? w.final.map((x) => one(x, '결단')).join('') : none('설교 후')}${w.closing.length ? w.closing.map((x) => one(x, '폐회송')).join('') : none('폐회송')}</div>
+    <div class="c2-after">${w.final.map((x) => one(x, '결단')).join('')}${afterSermon.visible(w.after, w.final.length) ? afterRow(team, scope, w) : ''}${w.closing.length ? w.closing.map((x) => one(x, '폐회송')).join('') : none('폐회송')}</div>
     <div class="c2-ed c2-afteradd">${w.final.length ? '' : sameAsHtml(team, scope, w.conti) + songForm('결단', team, scope, roster, byPos, false)}${chPick || ''}${w.closing.length ? '' : songForm('폐회송', team, scope, roster, byPos, false)}${packBox(team, scope, w)}</div>
   </div>`;
 }
@@ -2203,6 +2219,18 @@ router.post('/conti/songs/bulk', requireTeam, async (req, res) => {
     if (kind !== '폐회송') await contiLog.log(added);
   }
   liveNotify(team, scope, 'saveWorshipSongs');
+  backTo(req, res, team, scope);
+});
+
+/** 설교 후 찬양 안내 바꾸기 — 기본 · 마지막 곡 부르고 기도 · 직접 적기 (이 예배만) */
+router.post('/conti/after-sermon', requireTeam, async (req, res) => {
+  const b = req.body || {}, team = String(b.team || '').trim(), scope = scopeFrom(b);
+  if (!team || !req.ctx.teams.includes(team) || guestAccess.isGuest(req.ctx.member)) return res.status(403).type('text').send('이 콘티를 고칠 권한이 없습니다.');
+  try {
+    const r = await afterSermon.set(team, scope, String(b.m || ''), b.t), last = lastTitle(await loadWeek(team, scope));
+    const before = afterSermon.text(r.before, last), after = afterSermon.text(r.after, last);
+    if (before !== after) { await contiLog.log({ team, by: whoName(req), scope, kind: '수정', song: '설교 후 찬양', field: '안내', before, after }); liveNotify(team, scope, 'saveWorshipSong'); }
+  } catch (e) { console.error('[설교 후 안내 저장 실패]', e.message); }
   backTo(req, res, team, scope);
 });
 

@@ -452,3 +452,12 @@ html body .yp .yp-bar input:focus-visible { outline: 2px solid #C6A664; }
 html body .yp .yp-ks { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; min-height: 44px; margin-top: 12px; text-align: center; font-size: 14px; border: 1px solid #CFCDC6; color: #17201C; }
 .ch-yadd > summary b { color: #6E5A2E; } .ch-ydel { margin: 10px 0 0; text-align: right; }
 html body .yp .yp-tracks { margin: 12px 0 14px; } .yp-tracks b { overflow-wrap: anywhere; } .yp-tracks em { white-space: nowrap; }
+
+/* ---------- 설교 후 안내 ---------- */
+.c2-aft { align-items: start; } .c2-aft > span { padding-top: 1px; } .c2-aft details { min-width: 0; }
+.c2-aft summary { list-style: none; cursor: pointer; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; } .c2-aft summary::-webkit-details-marker { display: none; }
+.c2-aftw { min-width: 0; color: #17201C; } .c2-aftw b { font-weight: 600; display: block; } .c2-aftw small { display: block; margin-top: 3px; font-size: 14px; line-height: 1.5; color: #5C6660; overflow-wrap: anywhere; }
+.c2-aft summary i { flex: none; font-style: normal; font-size: 14px; color: #6E5A2E; border-bottom: 1px solid currentColor; line-height: 1.5; position: relative; } .c2-aft summary i::after { content: ''; position: absolute; inset: -12px -10px; }
+.c2-aftf { margin: 12px 0 4px; display: grid; gap: 4px; } .c2-aftf label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; color: #17201C; cursor: pointer; } .c2-aftf label input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: #0F1A16; }
+.c2-aftf label b { font-weight: 600; display: block; } .c2-aftf label small { display: block; margin-top: 2px; font-size: 14px; color: #5C6660; overflow-wrap: anywhere; }
+.c2-aftf > input[type=text] { width: 100%; box-sizing: border-box; font-size: 16px; } .c2-aftf:not(:has(input[value=text]:checked)) > input[type=text] { display: none; } .c2-aftf .ph-btn { margin-top: 8px; } .c2-aftf p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; color: #5C6660; }

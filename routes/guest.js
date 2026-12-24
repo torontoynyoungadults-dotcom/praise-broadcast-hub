@@ -7,6 +7,7 @@
  * 열쇠는 lib/guestLink.js (설정 시트). 이 파일의 화면은 로그인 정보를 읽지 않고, 위 세 가지 외에는 아무것도 열지 않습니다.
  */
 const express = require('express');
+const afterSermon = require('../lib/afterSermon');
 const sheetsDb = require('../lib/sheetsDb');
 const pageShell = require('../lib/pageShell');
 const week = require('../lib/weekUtil');
@@ -153,7 +154,7 @@ router.get(['/b/:token/conti', '/g/:token/conti'], gate, async (req, res) => {
     <div class="ph-card top-accent"><h2 class="ph-h2">콘티</h2>
       <div class="cn-songs">${w.conti.length ? w.conti.map((s, i) => card(s, i + 1, '콘티')).join('') : '<p class="ph-sub">아직 등록된 곡이 없어요.</p>'}</div></div>
     <div class="ph-card"><h2 class="ph-h2">설교 후 찬양</h2>
-      <div class="cn-songs">${w.final.length ? w.final.map((s) => card(s, 1, '결단')).join('') : '<p class="ph-sub">아직 없어요.</p>'}</div></div>
+      <div class="cn-songs">${w.final.map((s) => card(s, 1, '결단')).join('')}${afterSermon.visible(w.after, w.final.length) ? `<p class="ph-sub">${esc(afterSermon.text(w.after, w.conti.length ? w.conti[w.conti.length - 1]['제목'] : ''))}</p>` : ''}</div></div>
     <div class="ph-card"><h2 class="ph-h2">폐회송</h2>
       <div class="cn-songs">${w.closing.length ? w.closing.map((s) => card(s, 1, '폐회송')).join('') : '<p class="ph-sub">아직 없어요.</p>'}</div></div>
     ${w.sheets.some((f) => !f['곡ID']) ? sh.packageSheetsCard(team, scope, w.sheets, false) : ''}`;
