@@ -326,15 +326,62 @@ async function syncClosingSheets(team, year) {
   const def = await closingHymn.get(team, year);
   if (!def || (await closingHymn.resolveYear(team, year)) !== Number(year)) return 0;
   const songs = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && r['구분'] === '폐회송' && r['제목'] === def['제목'] && String(r['날짜'] || '') >= today);
+  const srcOf = (f) => (sheetHeaders.parse(f) || {}).src || f['파일링크'], want = (await closingHymn.getSheets(team, year)).map((f) => ({ f, src: f['원본'] || f['링크'] }));
+  const ids = new Set(songs.map((r) => String(r['ID']))), have = (await sheetsDb.readAll('악보저장소', { fresh: true })).filter((f) => f['팀ID'] === team && ids.has(String(f['곡ID'])) && String(f['올린사람'] || '') === CH_SHEET_BY);
+  const old = have.filter((f) => !want.some((x) => x.src === srcOf(f)));      // 그대로 있는 악보는 두고(필기도 그대로) 빠진 것 · 새것만
+  if (old.length) await sheetsDb.deleteRows('악보저장소', old.map((f) => f.__row));
   for (const r of songs) {
-    const scope = { event: String(r['행사ID'] || ''), date: String(r['날짜'] || '') };
-    const old = (await sheetsDb.readAll('악보저장소', { fresh: true })).filter((f) => f['팀ID'] === team && String(f['곡ID']) === String(r['ID']) && String(f['올린사람'] || '') === CH_SHEET_BY);
-    if (old.length) await sheetsDb.deleteRows('악보저장소', old.map((f) => f.__row));
-    await addClosingSheets(team, scope, r['ID'], await closingHymn.getSheets(team, year));
+    const scope = { event: String(r['행사ID'] || ''), date: String(r['날짜'] || '') }, here = (f) => String(f['곡ID']) === String(r['ID']);
+    const add = want.filter((x) => !have.some((f) => here(f) && srcOf(f) === x.src)).map((x) => x.f);
+    if (add.length) await addClosingSheets(team, scope, r['ID'], add); else if (old.some(here)) sheetHeaders.queue(team, scope, liveNotify);
   }
   return songs.length;
 }
 router.syncClosingSheets = syncClosingSheets;
+const CH_COLS = ['팀', 'Key', 'BPM', '송폼', '유튜브', '비고'], tv = (v) => String(v == null ? '' : v).trim();
+/** 이 해의 폐회송이 들어가 있는 오늘 이후 콘티의 곡 줄 — 주일은 그 해 값을 쓰는 주일만, 주일 외 찬양은 제목이 같으면 */
+async function closingRowsOf(team, year, titles) {
+  const out = [], rows = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && r['구분'] === '폐회송' && String(r['날짜'] || '') >= week.todayStr() && titles.includes(tv(r['제목'])));
+  for (const r of rows) if (r['행사ID'] || (await closingHymn.resolveYear(team, r['날짜'])) === Number(year)) out.push(r);
+  return out;
+}
+/** 관리의 폐회송 곡 정보(Key · BPM · 송폼 …)를 이미 들어가 있는 앞으로의 콘티에 → 머리말 악보도 새로.
+ *  비어 있거나 예전 기본값(prev) 그대로인 칸만 바꿈 — 그 주만 따로 고친 값은 둠 (force 면 모두). ids 를 주면 그 곡 줄만 */
+async function syncClosingInfo(team, year, { prev, force, ids } = {}) {
+  const def = await closingHymn.get(team, year);
+  if (!def || (await closingHymn.resolveYear(team, year)) !== Number(year)) return 0;
+  const cells = [], scopes = new Map(), renamed = prev && prev['제목'] !== def['제목'];
+  let rows = await closingRowsOf(team, year, renamed ? [def['제목'], prev['제목']] : [def['제목']]);
+  if (ids) rows = rows.filter((r) => ids.includes(String(r['ID'])));
+  for (const r of rows) {
+    const was = renamed && tv(r['제목']) === prev['제목'], n0 = cells.length;
+    if (was) cells.push({ row: r.__row, header: '제목', value: def['제목'] });
+    CH_COLS.forEach((k) => { const v = tv(r[k]), d = tv(def[k]); if (v !== d && (force || was || !v || (prev && v === tv(prev[k])))) cells.push({ row: r.__row, header: k, value: d }); });
+    if (cells.length === n0) continue;
+    const scope = { event: String(r['행사ID'] || ''), date: String(r['날짜'] || '') }; scopes.set(scope.event || scope.date, scope);
+    if (was) {
+      const recs = (await sheetsDb.readAll('녹음', { fresh: true })).filter((x) => x['팀ID'] === team && inScope(x, scope) && x['구분'] === '참고' && x['올린사람'] === '관리(폐회송 참고 음원)' && trackSong(x['제목']) === prev['제목']);
+      if (recs.length) await sheetsDb.updateCells('녹음', recs.map((x) => ({ row: x.__row, header: '제목', value: def['제목'] + String(x['제목']).slice(prev['제목'].length) })));
+    }
+  }
+  if (!cells.length) return 0;
+  // 머리말 높이가 바뀌어도 이미 쓴 필기가 악보에 맞게 옮겨지도록, 바꾸기 전 자리를 적어 둠
+  const [allSongs, allSheets] = await Promise.all([sheetsDb.readAll('찬양콘티', { fresh: true }), sheetsDb.readAll('악보저장소', { fresh: true })]);
+  for (const scope of scopes.values()) {
+    const songs = allSongs.filter((r) => r['팀ID'] === team && inScope(r, scope)), closing = new Set(songs.filter((r) => r['구분'] === '폐회송').map((r) => r['ID']));
+    const memo = await sheetHeaders.notePlaces(songs, allSheets.filter((f) => f['팀ID'] === team && closing.has(f['곡ID'])));
+    if (memo.length) await sheetsDb.updateCells('악보저장소', memo);
+  }
+  await sheetsDb.updateCells('찬양콘티', cells);
+  scopes.forEach((scope) => { liveNotify(team, scope, 'saveWorshipSong'); sheetHeaders.queue(team, scope, liveNotify); });
+  return scopes.size;
+}
+router.syncClosingInfo = syncClosingInfo;
+/** 관리 화면 — 기본값과 다르게 적혀 있는 앞으로의 콘티 [{ date, cols }] */
+router.closingDiffs = async function (team, year) {
+  const def = await closingHymn.get(team, year); if (!def) return [];
+  return (await closingRowsOf(team, year, [def['제목']])).map((r) => ({ date: String(r['날짜']), cols: CH_COLS.filter((k) => tv(r[k]) !== tv(def[k])) })).filter((x) => x.cols.length);
+};
 /** 예전에 메모 없이 복사된 폐회송 악보(머리말이 옛 곡으로 박혀 있음) — 오늘 이후 것은 메모를 달아 이 곡 정보로 머리말을 다시 */
 async function fixClosingSheetHeaders(team, scope, closingRows) {
   if (String(scope.date || '') < week.todayStr()) return;
@@ -366,6 +413,9 @@ async function ensureClosingHymn(team, scope, eventRow) {
   try {
     const rows = await sheetsDb.readAll('찬양콘티', { fresh: true });
     const mine = rows.filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
+    if (mine.length && String(scope.date || '') >= week.todayStr() && mine.some((r) => ['Key', 'BPM', '송폼'].some((k) => !tv(r[k])))) {      // 예전에 관리에서 나중에 적은 송폼 등이 안 들어온 것 — 빈 칸만 채움
+      for (const y of await closingHymn.yearsSet(team)) await syncClosingInfo(team, y, { ids: mine.map((r) => String(r['ID'])) });
+    }
     if (mine.length) { await fixClosingSheetHeaders(team, scope, mine); await healClosingAudio(team, scope, mine); }
     if (scope.event) {
       if (mine.length || !isNewYearEve(scope, eventRow)) return;
@@ -1763,6 +1813,7 @@ async function makePackage(req, onProgress) {
     const date = eventRow ? eventRow['날짜'] : week.normalizeDate(req.query.date);
     const scope = { event: eventRow ? eventRow['ID'] : '', date };
     await ensureClosingHymn(team, scope, eventRow);
+    await require('../lib/closingNotes').inherit(team, scope);
     const w = await loadWeek(team, scope);
     const { byPos, infoMap } = await weekAssignments(team, scope);
     const pinfo = await practiceInfo(team, scope, date);

@@ -115,6 +115,7 @@ router.get('/admin', requireMember, async (req, res) => {
       const sheets = await closingHymn.getSheets(team, y, true);
       const audio = await closingHymn.getAudio(team, y, true);
       const audioFb = !own && !audio.length && ry ? await closingHymn.getAudio(team, y) : [];
+      const diffs = own ? await require('./conti').closingDiffs(team, y).catch(() => []) : [];
       const yH = `<input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="year" value="${y}">`;
       const sheetList = sheets.map((f, idx) => `<span class="ph-songsheet"><a class="ph-li-link" href="${esc(f['링크'])}" target="_blank" rel="noopener">${ui.icon('page')} ${esc(f['제목'] || '악보')}</a>
       <form method="post" action="/admin/closing-hymn/sheet/delete" style="display:inline;" onsubmit="return confirm('이 악보를 지울까요?')">
@@ -138,6 +139,9 @@ router.get('/admin', requireMember, async (req, res) => {
         <textarea name="비고" rows="2" placeholder="곡 설명 (선택)" maxlength="300">${esc(v['비고'] || '')}</textarea>
         <button class="ph-btn pri" type="submit">${y}년 폐회송 저장</button>
       </form>
+      ${diffs.length ? `<form method="post" action="/admin/closing-hymn/apply" class="ch-diff" onsubmit="return confirm('앞으로의 콘티에 들어간 폐회송을 모두 이 곡 정보로 맞출까요? 악보 머리말도 새로 만들어요.')">${yH}
+        <p>이 곡 정보와 다르게 적힌 콘티가 있어요 — ${diffs.slice(0, 6).map((d) => esc(`${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8, 10))} (${d.cols.map((c) => ({ 팀: '원곡팀', 비고: '설명' }[c] || c)).join(' · ')})`)).join(', ')}${diffs.length > 6 ? ` 외 ${diffs.length - 6}개` : ''}</p>
+        <button class="ph-btn" type="submit">모두 이 곡 정보로 맞추기</button></form>` : ''}
       <div class="ph-songsheets">${sheetList}${!sheets.length && !own && ry ? `<p class="ph-sub" style="margin:0;">악보도 정하기 전까지 ${ry}년 악보가 들어가요.</p>` : ''}
         <details class="ph-add ph-songsheet-add">
           <summary>+ ${y}년 폐회송 악보 올리기</summary>
@@ -451,11 +455,34 @@ router.post('/admin/closing-hymn', requireMember, async (req, res) => {
   const team = String(b.team || '').trim();
   const t = team ? await sheetsDb.findOne('찬양팀', '팀명', team) : null;
   if (t && String(b['제목'] || '').trim()) {
-    try { await closingHymn.save(team, { 제목: b['제목'], 팀: b['팀'], Key: b['Key'], BPM: b['BPM'], 송폼: b['송폼'], 유튜브: b['유튜브'], 비고: b['비고'] }, chYear(b)); }
-    catch (e) { console.error('[폐회송 저장 실패]', e.message); }
+    try {
+      const y = chYear(b), own = (await closingHymn.yearsSet(team)).includes(y), prev = own ? await closingHymn.get(team, y) : null;
+      await closingHymn.save(team, { 제목: b['제목'], 팀: b['팀'], Key: b['Key'], BPM: b['BPM'], 송폼: b['송폼'], 유튜브: b['유튜브'], 비고: b['비고'] }, y);
+      await reheadClosing(team, y);
+      await require('./conti').syncClosingInfo(team, y, { prev });                         // 이미 들어가 있는 앞으로의 콘티 · 악보 머리말에도
+    } catch (e) { console.error('[폐회송 저장 실패]', e.message); }
   }
   spa.redirect(req, res, `/admin?chy=${chYear(b)}#ad13-conti`);
 });
+/** 앞으로의 콘티에서 다르게 적힌 폐회송 정보를 모두 기본값으로 */
+router.post('/admin/closing-hymn/apply', requireMember, async (req, res) => {
+  const b = req.body || {}, team = String(b.team || '').trim();
+  if (team && await sheetsDb.findOne('찬양팀', '팀명', team)) { try { await require('./conti').syncClosingInfo(team, chYear(b), { force: true }); } catch (e) { console.error('[폐회송 정보 맞추기 실패]', e.message); } }
+  spa.redirect(req, res, `/admin?chy=${chYear(b)}#ad13-conti`);
+});
+/** 곡 정보를 고치면 관리에 올려 둔 기본 악보의 머리말도 새로 (원본을 보관한 것만) */
+async function reheadClosing(team, year) {
+  const def = await closingHymn.get(team, year), list = await closingHymn.getSheets(team, year, true); if (!def) return;
+  const s = { kind: '폐회송', no: 1, title: def['제목'], team: def['팀'], key: def['Key'], bpm: def['BPM'], form: def['송폼'], note: '' }, sig = JSON.stringify(s); let n = 0;
+  for (const f of list) {
+    if (!f['원본'] || f['머리말'] === sig) continue;
+    try {
+      const buf = await require('../lib/fileBytes').get(f['원본']), pdf = buf && await pkgPdf.buildSongSheet(s, { buf, crop: f['자르기'] || '' }, sheetSearch.imagesToPdf);
+      if (pdf) { f['링크'] = await driveStore.uploadPublic('악보', { buffer: pdf, mimetype: 'application/pdf', originalname: (f['제목'] || '악보') + '.pdf', size: pdf.length }); f['머리말'] = sig; n++; }
+    } catch (e) { console.error('[폐회송 기본 악보 머리말 실패]', e.message); }
+  }
+  if (n) await closingHymn.setSheets(team, list, year);
+}
 router.post('/admin/closing-hymn/year/delete', requireMember, async (req, res) => {
   const b = req.body || {}, team = String(b.team || '').trim();
   if (team && await sheetsDb.findOne('찬양팀', '팀명', team)) { try { await closingHymn.removeYear(team, b.year); } catch (e) { console.error('[폐회송 연도 삭제 실패]', e.message); } }
