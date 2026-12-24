@@ -681,19 +681,21 @@ function songCard(s, o) {
   const ed = editable && !mini ? `<button type="button" class="c2-i c2-ed" data-c2-pen aria-expanded="false" aria-label="${esc(title)} 고치기" title="곡 정보 고치기">${IC2.pen}</button>${side ? '' : `<button type="button" class="c2-i c2-ed c2-grip" data-cn-grip aria-label="끌어서 순서 바꾸기 (위·아래 방향키로도 옮겨요)" title="끌어서 순서 바꾸기">${IC2.grip}</button>`}` : '';
   const jp = jumps && jumps[s['ID']];
   const jump = jp && !mini ? `<button type="button" class="c2-jump c2-view" data-rp-jump="${esc(jp.src)}" data-rp-t="${jp.t}" data-rp-song="${esc(title)}" data-rp-kind="${esc(jp.kind || '')}" title="${jp.kind} ${jp.video ? '영상' : '녹음'} — 이 곡 시작(${mmss(jp.t)})부터 재생">${jp.kind} ${jp.video ? '영상' : '녹음'} ${mmss(jp.t)}부터</button>` : '';
-  const rf = mini ? [] : refsOfSong(refs, s['제목']);
+  // 올려 둔 MP3(참고 음원) — ▶ MP3 를 누르면 곡 아래에 플레이어 (public/js/ytprac.js). 앱에서 못 트는 링크만 예전처럼 아래에 따로
+  const rfAll = refsOfSong(refs, s['제목']), au = rfAll.filter((r) => recSrc(r)), rf = mini ? [] : rfAll.filter((r) => !recSrc(r));
+  const auBtn = au.length ? `<button type="button" class="c2-i c2-mp3 c2-view" data-yp-audio="${esc(JSON.stringify(au.map((r) => ({ id: recSrc(r), t: au.length > 1 ? String(r['제목'] || title) : title, k: 'MP3', key: keyT, bpm }))))}" aria-expanded="false" aria-label="${esc(title)} MP3 듣기" title="올려 둔 MP3 듣기">${IC2.play}<small>MP3</small></button>` : '';
   return `<div class="cn-song c2${mini ? ' mini' : ''}${side ? ' side' : ''}" id="song-${esc(s['ID'])}" data-song="${esc(s['ID'])}">
     <div class="c2-row">
       <span class="c2-no${side ? '' : ' cn-no'}">${side ? '' : esc(index)}</span>
       <span class="c2-t">${side ? `<small>${isFinal ? '설교 후' : '폐회송'}</small>` : ''}<b>${esc(title)}</b>${changedChip(changed && changed[s['ID']])}${s['팀'] && !mini ? `<i>${esc(s['팀'])}</i>` : ''}</span>
       <span class="c2-k">${keyT || bpm ? `<b><small>Key</small> ${esc(keyT || '–')}</b><b><small>BPM</small> ${esc(bpm || '–')}</b>` : ''}</span>
       ${mini ? '' : `<div class="c2-f">${s['송폼'] ? formChips(s['송폼']) : ''}</div>`}
-      <span class="c2-acts">${play}${sheetBtn}${ed}</span>
+      <span class="c2-acts">${play}${auBtn}${sheetBtn}${ed}</span>
       ${!mini && (s['비고'] || jump) ? `<div class="c2-n">${s['비고'] ? noteHtml(s['비고'], tagSet) : ''}${jump}</div>` : ''}
     </div>
-    ${vid ? '<div class="yp" data-yp-host hidden></div>' : ''}
+    ${vid || au.length ? '<div class="yp" data-yp-host hidden></div>' : ''}
     ${mini ? sheetPanelHtml(s, sheets, false) : sheetPanelHtml(s, sheets, editable)}
-    ${rf.length ? `<details class="c2-ref"><summary>참고 음원 ${rf.length}개</summary>${songRefHtml(s, refs, false, back, true)}</details>` : ''}
+    ${rf.length ? `<details class="c2-ref"><summary>참고 음원 ${rf.length}개</summary>${songRefHtml(s, rf, false, back, true)}</details>` : ''}
     ${editable && !mini ? songEditHtml(s, { roster, byPos, back, isClosing, refs }) : ''}
   </div>`;
 }

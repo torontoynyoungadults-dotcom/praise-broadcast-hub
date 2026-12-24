@@ -122,7 +122,7 @@ router.get('/admin', requireMember, async (req, res) => {
         <button class="ch-delbtn" type="submit">악보 삭제</button>
       </form></span>`).join('');
       const status = own ? `<span class="rg-st on">${y}년 곡</span>` : ry ? `<span class="rg-st off">아직 안 정함 · ${ry}년 곡이 들어가요</span>` : '<span class="rg-st off">아직 안 정함</span>';
-      const open = y === (new Date().getMonth() === 11 ? thisYear + 1 : thisYear) ? ' open' : '';
+      const open = y === (Number(req.query.chy) || (new Date().getMonth() === 11 ? thisYear + 1 : thisYear)) ? ' open' : '';
       return `<details class="ch-year"${open}><summary><b>${y}년</b> ${status}${v['제목'] ? `<small>${esc(v['제목'])}</small>` : ''}</summary>
       ${own ? '' : `<p class="ph-sub" style="margin:6px 0;">${y}년 폐회송을 아직 정하지 않았어요.${ry ? ` 지금은 ${ry}년 곡(아래에 미리 채워 둠)이 ${y}년 콘티에 들어가요. 바꿔서 저장하면 ${y}년부터 이 곡이 들어가요.` : ''}</p>`}
       <form method="post" action="/admin/closing-hymn" class="ph-inlineform">
@@ -169,11 +169,25 @@ router.get('/admin', requireMember, async (req, res) => {
           </form>
         </details>
       </div>
+      ${own && y > thisYear + 1 ? `<form method="post" action="/admin/closing-hymn/year/delete" class="ch-ydel" onsubmit="return confirm('${y}년 폐회송을 지울까요? 올려 둔 악보 · MP3 설정도 함께 빠지고, ${y}년에는 앞 해 곡이 들어가요.')">${yH}<button class="ch-delbtn" type="submit">${y}년 지우기</button></form>` : ''}
     </details>`;
     }));
+    // 다른 해 추가 — 아직 목록에 없는 앞으로의 해 (10년치)
+    const more = Array.from({ length: 11 }, (_, i) => thisYear + i).filter((y) => y > closingHymn.BASE_YEAR && !years.includes(y));
+    const addYear = more.length ? `<details class="ch-year ch-yadd"><summary><b>+ 다른 연도 추가</b></summary>
+      <form method="post" action="/admin/closing-hymn" class="ph-inlineform"><input type="hidden" name="team" value="${esc(team)}">
+        <label class="ph-sub" style="margin:0;">연도 <select name="year">${more.map((y) => `<option value="${y}">${y}년</option>`).join('')}</select></label>
+        <input type="text" name="제목" placeholder="곡 제목" maxlength="80" required>
+        <div class="ph-inline3"><input type="text" name="팀" placeholder="원곡팀" maxlength="60"><input type="text" name="Key" placeholder="Key" maxlength="8"><input type="text" name="BPM" placeholder="BPM" inputmode="numeric" maxlength="4"></div>
+        <input type="text" name="송폼" placeholder="송폼 (예: V1-C-V2-C)" maxlength="120">
+        <input type="text" name="유튜브" placeholder="유튜브 링크 (선택)" maxlength="300">
+        <textarea name="비고" rows="2" placeholder="곡 설명 (선택)" maxlength="300"></textarea>
+        <p class="ph-sub" style="margin:0;">추가한 뒤 그 연도 칸에서 악보와 MP3를 올릴 수 있어요.</p>
+        <button class="ph-btn pri" type="submit">이 연도 추가</button>
+      </form></details>` : '';
     return `<div class="ph-list-item" style="flex-direction:column;align-items:stretch;gap:8px;">
       <div class="ph-li-title">${esc(team)}</div>
-      ${blocks.join('')}
+      ${blocks.join('')}${addYear}
     </div>`;
   }))).join('');
   // 자동 안내 (푸시 + 이메일) — 화요일 연습 · 토요일 주일
@@ -440,6 +454,11 @@ router.post('/admin/closing-hymn', requireMember, async (req, res) => {
     try { await closingHymn.save(team, { 제목: b['제목'], 팀: b['팀'], Key: b['Key'], BPM: b['BPM'], 송폼: b['송폼'], 유튜브: b['유튜브'], 비고: b['비고'] }, chYear(b)); }
     catch (e) { console.error('[폐회송 저장 실패]', e.message); }
   }
+  spa.redirect(req, res, `/admin?chy=${chYear(b)}#ad13-conti`);
+});
+router.post('/admin/closing-hymn/year/delete', requireMember, async (req, res) => {
+  const b = req.body || {}, team = String(b.team || '').trim();
+  if (team && await sheetsDb.findOne('찬양팀', '팀명', team)) { try { await closingHymn.removeYear(team, b.year); } catch (e) { console.error('[폐회송 연도 삭제 실패]', e.message); } }
   spa.redirect(req, res, '/admin#ad13-conti');
 });
 
