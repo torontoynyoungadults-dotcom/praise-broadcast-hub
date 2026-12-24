@@ -58,6 +58,7 @@ global.fetch = async (url, opt) => {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
   app.use((req, res, next) => { req.session = { uid: 'lead@test' }; next(); });
+  let SLOW = 0; app.use((req, res, next) => (SLOW && req.path === '/conti' ? setTimeout(next, SLOW) : next()));
   app.use(express.static(path.join(ROOT, 'public')));
   const live = require(path.join(ROOT, 'routes/live'));
   app.post('/api/:fn', (req, res, next) => (/^worship(Anno|Cfg|MySheets|SongsOf)/.test(req.params.fn) ? res.json({ ok: true, result: req.params.fn === 'worshipCfgLoad' ? { team: [], mine: [] } : req.params.fn === 'worshipMySheets' ? { sheets: [] } : req.params.fn === 'worshipSongsOf' ? [] : { team: [], mine: [] } }) : next()));
@@ -141,9 +142,12 @@ global.fetch = async (url, opt) => {
   console.log('■ 느린 이동 중에도 안내가 보임');
   await page.goto(URL0);
   await page.waitForFunction(() => window.YNPractice && YNPractice.current() && YNPractice.current().perf().drawn, null, { timeout: 15000 });
-  await page.route(/\/conti\?team=/, async (r) => { await sleep(4000); r.continue(); });
+  SLOW = 4000;
+  await page.evaluate(async () => { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); });      // 받아 둔 콘티가 없는 경우
   const nav2 = page.waitForURL(/\/conti\?/, { timeout: 10000 }).then(() => true, () => false);
-  const fb = await page.evaluate(() => new Promise((done) => { YNPractice.close(); const b = document.getElementById('lvFallback'), vis = () => getComputedStyle(b).display !== 'none', now = !!document.querySelector('.pv') && !vis(); setTimeout(() => done({ now, later: vis() && !document.querySelector('.pv') ? b.textContent : '' }), 2200); }));
+  const seen = []; page.on('console', (m) => { if (/^LV /.test(m.text())) seen.push(JSON.parse(m.text().slice(3))); });      // 이동이 걸린 화면이라 답을 기다리지 않고 화면이 남긴 글로 확인
+  await page.evaluate(() => { const b = document.getElementById('lvFallback'), t0 = Date.now(), look = () => console.log('LV ' + JSON.stringify({ ms: Date.now() - t0, pv: !!document.querySelector('.pv'), msg: getComputedStyle(b).display !== 'none' ? b.textContent : '' })); YNPractice.close(); look(); setTimeout(look, 1500); setTimeout(look, 2200); });
+  await sleep(2600); const fb = { now: seen.slice(0, 2).length === 2 && seen.slice(0, 2).every((x) => x.pv && !x.msg), later: seen[2] && !seen[2].pv ? seen[2].msg : '', seen };
   ok(fb.now, '닫는 순간에는 보던 악보 그대로 (안내가 번쩍이지 않음)', fb); ok(/돌아가는 중/.test(fb.later), '2초 넘게 걸리면 "돌아가는 중…" 안내 · 링크', fb);
   ok(await nav2, '조금 늦어도 결국 콘티로 이동');
 
