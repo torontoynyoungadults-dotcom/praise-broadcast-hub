@@ -266,7 +266,7 @@
   function render(doc, my) {
     var host = $('.pkp-pages'); var n = doc.numPages, i = 1;
     var width = Math.min(host.clientWidth || 600, 820) - 4;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(40e6 / (n * width * width * 1.3))));      // 쪽이 많으면 조금 덜 또렷하게 — 아이패드 · 폰은 그림 메모리가 넘치면 하얗게 나옴
     function next() {
       if (my !== state.token) return;
       if (i > n) { msg(''); return; }
@@ -325,7 +325,6 @@
     state.href = b.getAttribute('data-href'); state.crop = true; state.anno = true; try { var ac = root && root.querySelector('[data-pkp="anno"]'); if (ac) ac.checked = true; } catch (e) { /* 무시 */ }
     state.base = b.getAttribute('data-base') || '/conti';
     state.readonly = b.getAttribute('data-readonly') === '1';
-    $('[data-pkp="areas"]').hidden = state.readonly;
     $('[data-pkp="drive"]').hidden = state.readonly; drvHide();
     $('.pkp-ttl').textContent = b.getAttribute('data-title') || '인쇄용 PDF 패키지';
     root.classList.add('on'); document.body.classList.add('pkp-open');
