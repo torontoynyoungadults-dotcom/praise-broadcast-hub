@@ -12,8 +12,8 @@
  *   · 서버 호출(/api) · 녹음(/audio) · 실시간(/socket.io) 은 손대지 않습니다 (필기 · 콘티의 기기 보관은 offline.js)
  */
 var VER = 'v1';
-var SHELL = 'ph-shell-' + VER, PAGES = 'ph-pages-v1', SHEETS = 'ph-sheets-v1', PHOTOS = 'ph-photos-v1', META = 'ph-meta-v1', META_KEY = '/__off/saved.json';
-var KEEP = [SHELL, PAGES, SHEETS, PHOTOS, META];
+var SHELL = 'ph-shell-' + VER, PAGES = 'ph-pages-v1', SHEETS = 'ph-sheets-v1', PHOTOS = 'ph-photos-v1', META = 'ph-meta-v1', META_KEY = '/__off/saved.json', PKG = 'ph-pkg-v1';
+var KEEP = [SHELL, PAGES, SHEETS, PHOTOS, META, PKG];
 var PAGES_MAX = 80, PHOTOS_MAX = 150;
 /** 교회 앱 안(/praise/…)에서 돌 때는 범위의 앞머리를 떼고 PAGE_OK 로 봅니다 (따로 돌 때는 빈 값) */
 var BASE = ''; try { BASE = new URL(self.registration.scope).pathname.replace(/\/$/, ''); } catch (e) {}
@@ -247,7 +247,7 @@ self.addEventListener('fetch', function (event) {
   var p = u.pathname;
 
   if (p === '/logout') {                                                                                       // 로그아웃: 개인 정보가 담긴 보관본을 지움 (악보 · 화면 파일은 그대로)
-    event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(PHOTOS), caches.delete(META)]).catch(function () {}));
+    event.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(PKG), caches.delete(PHOTOS), caches.delete(META)]).catch(function () {}));
     return;
   }
   if (p.indexOf('/sheet/') === 0 && req.mode === 'navigate') return;                                           // 콘티 화면에서 악보를 눌러 새 탭으로 열 때 — 서버가 저장소(R2)로 넘겨 주는데, 서비스워커가 그 답을 돌려주면 사파리가 "redirections" 오류를 냄 → 브라우저가 직접

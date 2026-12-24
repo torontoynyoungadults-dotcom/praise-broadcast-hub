@@ -181,22 +181,59 @@
         state.mode = 'saved'; state.savedInfo = { by: v.j.by, at: v.j.at, stale: false }; svShow();
       }).catch(function () { svShow(); e.insertAdjacentHTML('beforeend', '<span class="warn">확정하지 못했어요. 다시 해 주세요.</span>'); });
   }
+  /* 이 기기에 보관 — 앱을 껐다 켜도 바로 보이게 (최근 4개). 바뀌었는지는 뒤에서 확인하고, 바뀌었으면 새것으로 */
+  var LOCAL = 'ph-pkg-v1';
+  function localKey() { return '/__off/pkg?' + baseQs().toString(); }
+  function localGet() {
+    if (!window.caches || !state.anno) return Promise.resolve(null);
+    return caches.open(LOCAL).then(function (c) { return c.match(localKey()); }).then(function (r) {
+      return r ? r.arrayBuffer().then(function (d) { return d.byteLength ? { data: d, sig: r.headers.get('x-sig') || '', at: r.headers.get('x-at') || '', name: decodeURIComponent(r.headers.get('x-name') || '') } : null; }) : null;
+    }).catch(function () { return null; });
+  }
+  function localPut(blob) {
+    if (!window.caches || !state.anno || state.readonly || !state.sig) return;
+    var key = localKey(), res = new Response(blob, { headers: { 'Content-Type': 'application/pdf', 'x-sig': state.sig, 'x-at': new Date().toISOString(), 'x-name': encodeURIComponent(state.name) } });
+    caches.open(LOCAL).then(function (c) {
+      return c.put(key, res).then(function () { return c.keys(); }).then(function (ks) { return Promise.all(ks.map(function (k) { return c.match(k).then(function (r) { return { k: k, at: (r && r.headers.get('x-at')) || '' }; }); })); })
+        .then(function (l) { l.sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(4).forEach(function (x) { c.delete(x.k); }); });
+    }).catch(function () { /* 자리가 없으면 다음에 서버에서 */ });
+  }
+  function btns(on) { ['dl', 'print', 'drive'].forEach(function (n) { $('[data-pkp="' + n + '"]').disabled = !on; }); }
+  function note(t) { var e = $('.pkp-sv'); e.hidden = false; e.className = 'pkp-sv'; e.innerHTML = '<span>' + esc(t) + '</span>'; }
+
   function openFlow() {
     state.mode = ''; state.savedInfo = null; state.jobId = ''; svHide();
     $('[data-pkp="edit"]').hidden = true; $('[data-pkp="confirm"]').hidden = true;
     var my = ++state.token;
     if (state.readonly) { run(); return; }
-    setBar(4, '확정된 PDF가 있는지 확인하는 중'); $('.pkp-pages').innerHTML = '';
+    setBar(4, '만들어 둔 PDF가 있는지 확인하는 중'); $('.pkp-pages').innerHTML = ''; btns(false); state.blob = null;
+    localGet().then(function (loc) { if (my === state.token) check(loc, my); });
+  }
+  function check(loc, my) {
+    if (loc) {
+      state.name = loc.name || state.name; state.blob = new Blob([loc.data], { type: 'application/pdf' }); note('이 기기에 있는 PDF예요. 바뀐 것이 있는지 확인하는 중…'); msg('');
+      loadPdfjs().then(function (lib) { return lib.getDocument({ data: new Uint8Array(loc.data) }).promise; }).then(function (doc) { return render(doc, my); }).catch(function () { if (my === state.token) run(); });
+    }
     fetch(state.base + '/package/saved?' + baseQs().toString(), { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (my !== state.token) return;
+      if (loc && j && j.now && j.now === loc.sig) {                    // 그대로임 — 보이는 것이 최신
+        btns(true); state.sig = loc.sig;
+        if (j.saved && !j.stale) { state.mode = 'saved'; state.savedInfo = j; svShow(); } else { svHide(); $('[data-pkp="drive"]').disabled = true; }
+        return;
+      }
+      if (loc) { my = ++state.token; $('.pkp-pages').innerHTML = ''; state.blob = null; }
       if (j && j.saved && !j.stale) return loadSaved(j, my);           // 확정한 뒤 콘티 · 악보가 바뀌었으면 — 라이브 악보와 다르므로 새로 만듦
       run();
-    }).catch(function () { if (my === state.token) run(); });
+    }).catch(function () {
+      if (my !== state.token) return;
+      if (!loc) return run();
+      note('인터넷 연결이 없어 이 기기에 있는 PDF를 보여 드려요 (' + fmtAt(loc.at) + ' 것).'); btns(true); $('[data-pkp="drive"]').disabled = true;
+    });
   }
   function loadSaved(info, my) {
-    state.mode = 'saved'; state.savedInfo = info; svShow(); setBar(40, '확정된 PDF를 불러오는 중');
-    if (info.name) state.name = info.name;
-    return show(state.base + '/package.pdf?saved=1&' + baseQs().toString(), my).then(function () {
+    state.mode = 'saved'; state.savedInfo = info; svShow(); setBar(40, '만들어 둔 PDF를 불러오는 중');
+    if (info.name) state.name = info.name; state.sig = info.now || '';
+    return show(state.base + '/package.pdf?saved=1&v=' + encodeURIComponent(info.now || '') + '&' + baseQs().toString(), my).then(function () {
     }).catch(function () { if (my !== state.token) return; state.mode = ''; state.savedInfo = null; svHide(); run(); });   // 확정본을 못 읽으면 새로 만듦
   }
 
@@ -208,7 +245,7 @@
       var all = doc.getData().then(function (d) {
         if (my !== state.token) return;
         state.blob = new Blob([d], { type: 'application/pdf' });
-        $('[data-pkp="dl"]').disabled = false; $('[data-pkp="print"]').disabled = false; $('[data-pkp="drive"]').disabled = false;
+        btns(true); localPut(state.blob);
       });
       return Promise.all([render(doc, my), all]);
     });
@@ -235,14 +272,14 @@
   function run() {
     var my = ++state.token;
     $('[data-pkp="dl"]').disabled = true; $('[data-pkp="print"]').disabled = true; $('[data-pkp="drive"]').disabled = true; drvHide();
-    $('.pkp-pages').innerHTML = ''; state.blob = null; state.jobId = '';
+    $('.pkp-pages').innerHTML = ''; state.blob = null; state.jobId = ''; state.sig = '';
     state.mode = ''; $('[data-pkp="edit"]').hidden = true; $('[data-pkp="confirm"]').hidden = true; svHide();
     setBar(2, '시작하는 중');
     var qs = state.href.replace(/^[^?]*\?/, '') + (state.crop ? '' : '&crop=0') + (state.anno ? '' : '&anno=0');
     var t0 = Date.now(), shown = 2;
     // 서버가 진행률을 알려 줘요. 화면의 숫자는 서버 값과 시간 경과 중 큰 쪽(작업 구간 사이에도 멈춘 것처럼 보이지 않게 조금씩 올라감)
     fetch(state.base + '/package/start?' + qs, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('start'); return r.json(); }).then(function (j) {
-      if (j.name) state.name = j.name;
+      if (j.name) state.name = j.name; state.sig = j.sig || '';
       if (j.done) return j.id;                                              // 만들어 둔 것이 있음
       var id = j.id, label = '준비 중', server = 0;
       return new Promise(function (ok, no) {
@@ -259,7 +296,7 @@
             server = Math.max(server, st.pct); label = st.label || label;
             if (server > shown) shown = server;
             setBar(shown, label + ' · ' + Math.round((Date.now() - t0) / 1000) + '초');
-            if (st.done) { if (st.name) state.name = st.name; clearInterval(anim); return ok(id); }
+            if (st.done) { if (st.name) state.name = st.name; state.sig = st.sig || ''; clearInterval(anim); return ok(id); }
             setTimeout(poll, 500);
           }).catch(function (e) { clearInterval(anim); no(e); });
         })();

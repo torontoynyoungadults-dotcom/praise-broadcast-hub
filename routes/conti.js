@@ -1858,18 +1858,33 @@ async function makePackage(req, onProgress) {
   const c = await pkgContext(req), anno = String((req.query && req.query.anno)) !== '0';
   if (anno) { try { const fl = req.app && req.app.get('rtFlush'); if (fl) fl(); } catch (e) { /* 저장된 필기까지만 */ } }
   const key = [c.team, c.scope.event, c.scope.date, anno ? 1 : 0].join('|');
-  await ensureClosingHymn(c.team, c.scope, c.eventRow);
-  await require('../lib/closingNotes').inherit(c.team, c.scope);
-  const sig = await sigNow(c);
-  let e = pkgKept.get(key);
+  let sig = await sigNow(c), e = pkgKept.get(key);
+  if (!e || e.sig !== sig) {
+    // 저장소에 똑같은 것이 있으면 (다른 팀원이 만들었거나 서버가 새로 켜진 뒤) 만들지 않고 그것을
+    const row = anno ? await savedRow(c.team, c.scope) : null, buf = row && row['시그니처'] === sig ? await fileBytes.get(row['파일링크']).catch(() => null) : null;
+    if (buf) return { pdf: buf, name: String(row['파일명'] || '콘티'), sig, date: c.date, event: c.scope.event };
+    await ensureClosingHymn(c.team, c.scope, c.eventRow);
+    await require('../lib/closingNotes').inherit(c.team, c.scope);
+    sig = await sigNow(c); e = pkgKept.get(key);
+  }
   if (!e || e.sig !== sig) {
     e = { sig, on: new Set(), r: null, last: 0 }; pkgKept.set(key, e);
     const mine = e;
-    mine.p = buildPackageNow(req, (p, label) => mine.on.forEach((f) => { try { f(p, label); } catch (x) { /* 화면 하나의 문제 */ } })).then((r) => { mine.r = r; mine.sig = r.sig; mine.on.clear(); trimKept(mine); return r; });
+    mine.p = buildPackageNow(req, (p, label) => mine.on.forEach((f) => { try { f(p, label); } catch (x) { /* 화면 하나의 문제 */ } })).then((r) => { mine.r = r; mine.sig = r.sig; mine.on.clear(); trimKept(mine); if (anno && c.date >= week.todayStr()) keepSaved(c.team, c.scope, r).catch((x) => console.error('[악보 PDF 저장 실패]', x && x.message)); return r; });
     mine.p.catch(() => { if (pkgKept.get(key) === mine) pkgKept.delete(key); });
   }
   e.last = Date.now(); if (onProgress && !e.r) e.on.add(onProgress);
   return e.p;
+}
+/** 만든 PDF 를 저장소에 (한 예배씩 차례로 · 똑같은 것이 이미 있으면 안 함) — 다른 기기 · 다른 팀원 · 서버가 새로 켜진 뒤에도 바로 뜨게 */
+const pkgSaving = new Map();
+function keepSaved(team, scope, r) {
+  const k = [team, scope.event || '', scope.date].join('|'), job = (pkgSaving.get(k) || Promise.resolve()).catch(() => {}).then(async () => {
+    const row = await savedRow(team, scope);
+    if (!row || row['시그니처'] !== r.sig) await savePackage(team, scope, r, '자동 저장');
+  });
+  pkgSaving.set(k, job); const end = () => { if (pkgSaving.get(k) === job) pkgSaving.delete(k); }; job.then(end, end);
+  return job;
 }
 function trimKept(keep) {
   let sum = 0;
@@ -1971,13 +1986,13 @@ router.get('/conti/package/start', requireTeam, (req, res) => {
     .then((r) => { job.result = r; job.pct = 1; job.done = true; job.label = '완료'; })
     .catch((e) => { console.error('[PDF 패키지 실패]', e && e.stack || e); job.err = true; job.done = true; });
   const t = setTimeout(() => { if (!res.headersSent) res.json({ id }); }, 700);      // 만들어 둔 것이 있으면 금방 끝남 — 그러면 물어보기를 건너뛰게 done 으로
-  const tick = setInterval(() => { if (job.done || res.headersSent) { clearInterval(tick); clearTimeout(t); if (!res.headersSent) res.json({ id, done: job.done && !job.err, name: job.result ? job.result.name : '' }); } }, 15);
+  const tick = setInterval(() => { if (job.done || res.headersSent) { clearInterval(tick); clearTimeout(t); if (!res.headersSent) res.json({ id, done: job.done && !job.err, name: job.result ? job.result.name : '', sig: job.result ? job.result.sig : '' }); } }, 15);
 });
 router.get('/conti/package/status', requireTeam, (req, res) => {
   res.set('Cache-Control', 'no-store');
   const j = pkgJobs.get(String(req.query.id || ''));
   if (!j || j.team !== req.ctx.current) return res.status(404).json({ gone: true });
-  res.json({ pct: Math.round(j.pct * 100), label: j.label, done: j.done, err: j.err, name: j.result ? j.result.name : '' });
+  res.json({ pct: Math.round(j.pct * 100), label: j.label, done: j.done, err: j.err, name: j.result ? j.result.name : '', sig: j.result ? j.result.sig : '' });
 });
 
 /** 지금 상태의 지문 — PDF 를 만들지 않고 계산 (저장해 둔 PDF 와 비교) */
@@ -2015,7 +2030,7 @@ async function autoPackage(app, team, scope0) {
   const old = await savedRow(team, scope);
   if (old && old['시그니처'] === await sigNow({ team, eventRow, date, scope }, w)) return { saved: false, why: '바뀐 것 없음' };
   const r = await makePackage({ ctx: { current: team }, query: { date, event: scope.event }, body: {}, app: app || { get: () => null } }, () => {});
-  await savePackage(team, scope, r, '자동 저장');
+  await keepSaved(team, scope, r);
   let drive = false;                                                      // 구글 드라이브 폴더에 이미 올려 둔 콘티면 그 파일도 새것으로
   try { drive = !!(await pkgDrive.upload(team, scope, r.name, r.pdf, { onlyExisting: true })); } catch (e) { if (!e.setup) console.error('[악보 PDF 자동 저장] 드라이브', e && e.message); }
   return { saved: true, drive, name: r.name };
@@ -2025,9 +2040,10 @@ router.get('/conti/package/saved', requireTeam, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     const c = await pkgContext(req);
-    const row = await savedRow(c.team, c.scope);
-    if (!row) return res.json({ saved: false });
-    res.json({ saved: true, name: String(row['파일명'] || '콘티'), by: row['확정자'], at: row['확정시각'], auto: row['확정자'] === '자동 저장', stale: (await sigNow(c)) !== row['시그니처'] });
+    try { const fl = req.app.get('rtFlush'); if (fl) fl(); } catch (e) { /* 저장된 필기까지만 */ }
+    const row = await savedRow(c.team, c.scope), now = await sigNow(c);
+    if (!row) return res.json({ saved: false, now });
+    res.json({ saved: true, now, name: String(row['파일명'] || '콘티'), by: row['확정자'], at: row['확정시각'], auto: row['확정자'] === '자동 저장', stale: now !== row['시그니처'] });
   } catch (e) { console.error('[확정 PDF 확인 실패]', e.message); res.json({ saved: false }); }
 });
 
@@ -2072,7 +2088,8 @@ router.get('/conti/package.pdf', requireTeam, async (req, res) => {
     if (req.query.saved) {
       const { team, scope } = await pkgContext(req);
       const row = await savedRow(team, scope);
-      const buf = row ? await fileBytes.get(row['파일링크']) : null;
+      const same = row && (!req.query.v || req.query.v === row['시그니처']);      // 조각으로 받는 사이 새 PDF 로 바뀌었으면 섞이지 않게
+      const buf = same ? await fileBytes.get(row['파일링크']) : null;
       if (!buf) return res.status(404).type('text').send('확정한 PDF를 찾지 못했어요.');
       return sendPdf(req, res, { pdf: buf, name: String(row['파일명'] || '콘티') });
     }
@@ -3341,6 +3358,7 @@ router.post('/conti/history/reattach', requireTeam, async (req, res) => {
   } catch (e) { console.error('[지운 악보 되살리기 실패]', e && e.message); return done('되살리지 못했어요. 잠시 뒤 다시 해 주세요.'); }
 });
 
+router._pkgForget = () => pkgKept.clear();                                        // 시험용 — 서버가 새로 켜진 것처럼
 router.autoPackage = autoPackage;                                                 // lib/pkgAutoHub.js
 router.buildPackageFor = buildPackageFor;                                         // lib/mediaMail.js · lib/practiceReminder.js 가 메일에 첨부할 PDF 를 만들 때
 module.exports = router;

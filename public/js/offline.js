@@ -340,7 +340,7 @@
   /** 받아 둔 악보 · 화면 파일 · 페이지를 지우고 끕니다 */
   function dlClear() {
     dlCancelFlag = true;
-    return (window.caches ? Promise.all([caches.delete(SHEETS), caches.delete(SHELL), caches.delete(PAGES), caches.delete(META)]) : Promise.resolve()).then(function () {
+    return (window.caches ? Promise.all([caches.delete(SHEETS), caches.delete(SHELL), caches.delete(PAGES), caches.delete('ph-pkg-v1'), caches.delete(META)]) : Promise.resolve()).then(function () {
       SAVED = []; dlSaveRecord(null); DL = blank(); dlRun = null; dlNotify(); return true;
     }, function () { return false; });
   }

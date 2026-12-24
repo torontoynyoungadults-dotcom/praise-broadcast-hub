@@ -85,8 +85,8 @@ const dh = require(path.join(ROOT, 'lib/dateHead'));
     await b.click(); ok(await page.locator('.pkp-back.on').count() === 1, `${name} ${url === '/' ? '홈' : '콘티'} — 누르면 바로 창이 뜸`); ok(await seen(), '  PDF 미리보기가 그려짐'); ok(await page.locator('[data-pkp="dl"]').isEnabled(), '  다운로드 켜짐'); await shot('pkg-' + w);
     await page.click('[data-pkp="close"]'); ok(await page.locator('.pkp-back.on').count() === 0, '  닫힘');
   }
-  await page.goto(BASE + '/conti?' + Q); await page.route(/package\/start/, (r) => r.fulfill({ status: 500, body: 'x' })); await page.locator('[data-pkg-open]').first().click(); await page.waitForFunction(() => /만들지 못했어요/.test(document.querySelector('.pkp-msg').textContent), null, { timeout: 8000 }); ok(true, '못 만들면 멈추지 않고 안내');
-  await page.unroute(/package\/start/);
+  await page.goto(BASE + '/conti?' + Q); await page.evaluate(() => caches.delete('ph-pkg-v1')); await page.route(/package\/saved/, (r) => r.fulfill({ json: { saved: false } })); await page.route(/package\/start/, (r) => r.fulfill({ status: 500, body: 'x' })); await page.locator('[data-pkg-open]').first().click(); await page.waitForFunction(() => /만들지 못했어요/.test(document.querySelector('.pkp-msg').textContent), null, { timeout: 8000 }); ok(true, '못 만들면 멈추지 않고 안내');
+  await page.unroute(/package\/start/); await page.unroute(/package\/saved/);
   console.log('■ 빠르게 — 만들어 둔 것 다시 쓰기 · 미리 만들기');
   const P = require(path.join(ROOT, 'lib/pkgPdf')), fb = require(path.join(ROOT, 'lib/fileBytes')), real = fb.get, noise = require('crypto'); const F = {};
   for (const [i, id] of ['A', 'B', 'C', 'D'].entries()) {
@@ -105,6 +105,16 @@ const dh = require(path.join(ROOT, 'lib/dateHead'));
   const rg = await page.evaluate(async (u) => { const r = await fetch(u, { headers: { Range: 'bytes=0-99' } }); return [r.status, r.headers.get('content-range'), (await r.arrayBuffer()).byteLength]; }, BASE + '/conti/package.pdf?team=' + TEAM + '&job=' + st.id); ok(rg[0] === 206 && rg[2] === 100, '조각으로 받기', rg);
   rowsOf('찬양콘티').find((r) => r['ID'] === 'A')['Key'] = 'E'; const s2 = await api('/conti/package/start?' + Q); for (let i = 0; i < 60 && !(await api('/conti/package/status?id=' + s2.id)).done; i++) await sleep(100); ok(builds === 2, '콘티가 바뀌면 새로 만듦', builds);
   const both = await Promise.all([api('/conti/package/start?anno=0&' + Q), api('/conti/package/start?anno=0&' + Q)]); for (let i = 0; i < 60 && !(await api('/conti/package/status?id=' + both[1].id)).done; i++) await sleep(100); ok(builds === 3, '두 사람이 같이 눌러도 한 번만', builds); console.log = lg;
+  console.log('■ 다른 기기 · 앱을 껐다 켜도');
+  const ds = require(path.join(ROOT, 'lib/driveStore')); let up = 0; try { ds.uploadPrivate = async (f, file) => { up++; const l = '/sheet/SAVEDPKG' + String(up).padStart(4, '0'); F[l] = file.buffer; return l; }; ds.removeByLink = async () => {}; } catch (e) { /* 못 바꾸면 아래에서 실패로 */ }
+  console.log = (...x) => { if (/^\[PDF 패키지\]/.test(String(x[0]))) builds++; else lg(...x); };
+  const router_reset = () => require(path.join(ROOT, 'routes/conti'))._pkgForget(), row = () => rowsOf('확정PDF').find((r) => r['날짜'] === DATE);
+  const openIt = async () => { await page.goto(BASE + '/conti?' + Q); const t0 = Date.now(); await page.locator('[data-pkg-open]').first().click(); await page.waitForFunction(() => { const c = document.querySelector('.pkp-page canvas'); return c && c.width > 100; }); const ms = Date.now() - t0; await page.waitForFunction(() => !document.querySelector('[data-pkp="dl"]').disabled, null, { timeout: 20000 }); await sleep(300); return ms; };
+  rowsOf('찬양콘티').find((r) => r['ID'] === 'A')['Key'] = 'F'; builds = 0; await openIt(); for (let i = 0; i < 30 && !row(); i++) await sleep(100); ok(builds === 1 && row() && row()['확정자'] === '자동 저장' && up === 1, '한 명이 만들면 저장소에 저장', [builds, up]);
+  const other = await br.newContext({ viewport: { width: 390, height: 844 } }), p2 = await other.newPage(); router_reset(); await p2.goto(BASE + '/conti?' + Q); await p2.locator('[data-pkg-open]').first().click(); await p2.waitForFunction(() => { const b = document.querySelector('[data-pkp="dl"]'); return b && !b.disabled; }, null, { timeout: 20000 }); ok(builds === 1 && /저장된 PDF/.test(await p2.textContent('.pkp-sv')), '다른 기기 · 서버 메모리가 비어도 — 새로 만들지 않고 저장된 것', builds); await other.close();
+  let reqs = 0; page.on('request', (q) => { if (/package\.pdf/.test(q.url())) reqs++; }); const again = await openIt(); ok(reqs === 0 && builds === 1, '같은 기기에서 다시 열면 내려받지도 않음 (' + again + 'ms)', [reqs, builds]); ok(/저장된 PDF/.test(await page.textContent('.pkp-sv')), '최신인 것을 확인');
+  rowsOf('찬양콘티').find((r) => r['ID'] === 'A')['Key'] = 'B'; await openIt(); await page.waitForFunction(() => /확정하기|저장된/.test(document.querySelector('.pkp-sv').textContent)); await sleep(500); ok(builds === 2, '콘티가 바뀌었으면 새것으로 바뀜', builds); for (let i = 0; i < 30 && up < 2; i++) await sleep(100); ok(up === 2 && rowsOf('확정PDF').filter((r) => r['날짜'] === DATE).length === 1, '저장소 것도 새것 한 벌');
+  await page.goto(BASE + '/conti?' + Q); await page.route(/package\/(saved|start)/, (r) => r.abort()); await page.locator('[data-pkg-open]').first().click(); await page.waitForFunction(() => /인터넷 연결이 없어/.test(document.querySelector('.pkp-sv').textContent) && document.querySelector('.pkp-page canvas')); ok(true, '인터넷이 끊겨도 기기에 있는 PDF'); console.log = lg;
   ok(!errs.length, '화면 오류 없음', errs);
   await br.close(); console.log(`\n통과 ${pass} · 실패 ${fail}`); if (fail) console.log('실패:', fails.join(' | '));
   process.exit(fail ? 1 : 0);
