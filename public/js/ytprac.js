@@ -77,7 +77,7 @@
       '<p class="yp-ab" data-yp-ab hidden></p>' +
       (team && !mp3 ? '<div class="yp-form" data-cn-yform></div>' : '') +
       (o.all && items.length > 1 ? '<ol class="yp-list">' + items.map(function (it, i) { return '<li><button type="button" data-yp-i="' + i + '"><span>' + esc(it.n || '') + '</span><b>' + (it.n ? '' : '<small>' + esc(it.k) + '</small> ') + esc(it.t) + '</b><em></em></button></li>'; }).join('') + '</ol>' : '') +
-      (mp3 ? '<button type="button" class="yp-ks" data-as-open data-yp="ks">키 바꿔 듣기</button>' : '<a class="yp-ext" data-yp-ext target="_blank" rel="noopener">유튜브에서 열기</a>');
+      (mp3 ? '<button type="button" class="yp-ks" data-as-open data-yp="ks">키 바꿔 듣기</button><a class="yp-ext" data-yp-dl download hidden>내려받기</a>' : '<a class="yp-ext" data-yp-ext target="_blank" rel="noopener">유튜브에서 열기</a>');
     var q = function (s) { return host.querySelector(s); }, msg = q('[data-yp-msg]');
     function say(t) { msg.hidden = !t; msg.textContent = t || ''; }
     function P(name) { try { return player && ready && player[name] ? player[name].apply(player, [].slice.call(arguments, 1)) : null; } catch (e) { return null; } }
@@ -88,7 +88,7 @@
       var it = items[cur];
       q('[data-yp-now]').textContent = (it.n ? it.n + '. ' : it.k && it.k !== '콘티' ? it.k + ' · ' : '') + it.t;
       q('[data-yp-key]').textContent = [it.key, it.bpm ? it.bpm + ' BPM' : ''].filter(Boolean).join(' · ');
-      if (mp3) { var ks = q('[data-as-open]'); ks.setAttribute('data-src', it.id); ks.setAttribute('data-title', it.t); ks.setAttribute('data-key', it.key || ''); }
+      if (mp3) { var ks = q('[data-as-open]'); ks.setAttribute('data-src', it.id); ks.setAttribute('data-title', it.t); ks.setAttribute('data-key', it.key || ''); var dn = q('[data-yp-dl]'); dn.hidden = !/^\/audio\//.test(it.id); if (!dn.hidden) dn.href = it.id + (it.id.indexOf('?') < 0 ? '?' : '&') + 'dl=1'; }
       else q('[data-yp-ext]').href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(it.id);
       host.querySelectorAll('[data-yp-i]').forEach(function (b, i) { b.classList.toggle('on', i === cur); b.querySelector('em').textContent = bad[i] ? '재생 불가' : i === cur ? '지금' : ''; });
       host.querySelectorAll('[data-yp-rate]').forEach(function (b) { var on = +b.getAttribute('data-yp-rate') === rate; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
@@ -173,6 +173,7 @@
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target : null, b; if (!t) return;
+    if ((b = t.closest('.ls14-ref .c2-t')) && !t.closest('a, button')) { var rw = b.closest('[data-song]'), pb = rw && rw.querySelector('[data-yp-audio], [data-cn-playat]'); if (pb) pb.click(); return; }      // 참고 음원 탭 — 곡 이름을 눌러도 재생
     if ((b = t.closest('[data-yp-audio]'))) {
       e.preventDefault(); var sg = b.closest('[data-song]'), ah = sg && sg.querySelector('[data-yp-host]'), list = [];
       try { list = JSON.parse(b.getAttribute('data-yp-mp3') || '[]'); } catch (x) {}

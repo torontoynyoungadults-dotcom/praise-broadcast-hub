@@ -464,3 +464,6 @@ html body .yp .yp-tracks { margin: 12px 0 14px; } .yp-tracks b { overflow-wrap: 
 .ch-diff { margin: 10px 0; padding: 12px 14px; border: 1px solid #C6A664; } .ch-diff p { margin: 0 0 10px; font-size: 14px; line-height: 1.6; color: #17201C; }
 /* PDF 악보 창 — 다운로드가 어두운 바탕에 묻히지 않게 */
 html body .pkp-back .pkp-box .ph-btn.ph-btn.pri { background: #C6A664 !important; color: #0F1A16 !important; border-color: #C6A664 !important; } html body .pkp-back .pkp-box .ph-btn.ph-btn.pri:disabled { opacity: .45; }
+/* 참고 음원 탭 — 듣는 화면이라 유튜브 영상은 작게 (유튜브 규칙상 영상을 아예 숨길 수는 없음) */
+.ls14-ref .yp-video { width: 100%; max-width: 356px; margin: 0 auto; } .ls14-ref .ls13-hint { margin: 12px 0 0; } .yp-ext[hidden] { display: none !important; }
+.ls14-ref .h14-songs { background: #fff; padding: 0 14px; } html body .ls14-ref .h14-songs + .v13-sechead, .ls14-ref .ls13-hint + .v13-sechead { margin-top: 26px; } .ls14-ref .c2-t { cursor: pointer; }

@@ -2847,7 +2847,7 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
   const w = await loadWeek(team, scope);
   const KINDS = [['연습', (r) => r['구분'] !== '예배' && r['구분'] !== '참고'], ['예배', (r) => r['구분'] === '예배'], ['참고', (r) => r['구분'] === '참고']];
   const from = String(req.query.from || '');
-  const kind = KINDS.some((k) => k[0] === req.query.kind) ? String(req.query.kind) : (w.recs.some(KINDS[0][1]) ? '연습' : w.recs.some(KINDS[1][1]) ? '예배' : '연습');
+  const kind = KINDS.some((k) => k[0] === req.query.kind) ? String(req.query.kind) : (w.recs.some(KINDS[0][1]) ? '연습' : w.recs.some(KINDS[1][1]) ? '예배' : w.recs.some(KINDS[2][1]) ? '참고' : '연습');
   const list = w.recs.filter(KINDS.find((k) => k[0] === kind)[1]).filter((r) => recSrc(r));
   const cur = list.find((r) => String(r['ID']) === String(req.query.id || '')) || list[0] || null;
   const q = (o) => { const u = new URLSearchParams(Object.assign({ team }, scope.event ? { event: scope.event } : { date }, from ? { from } : {}, o)); return `/conti/listen?${u.toString()}`; };
@@ -2856,14 +2856,32 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
   const songs = all.map((x) => ({ id: String(x['ID'] || ''), k: String(x['제목'] || '제목 없음'), key: String(x['Key'] || '').replace(/\s*-+>\s*/g, ' → '), bpm: String(x['BPM'] || '') }));
   const dd = new Date(date + 'T12:00:00');
   const head = scope.event ? `${eventRow['이름']} · ${Number(date.slice(5, 7))}.${date.slice(8, 10)}` : `주일콘티 · ${date.slice(5, 7)}.${date.slice(8, 10)}`;
-  const tabs = KINDS.map(([k, f]) => { const n = w.recs.filter(f).length; return `<a class="${k === kind ? 'on' : ''}" href="${q({ kind: k })}" aria-current="${k === kind ? 'page' : 'false'}">${k === '참고' ? '참고 음원' : k}${n ? ` · ${n}` : ''}</a>`; }).join('');
+  // 참고 음원 — 곡마다 자기 것 (MP3 · 유튜브). 예배 녹음처럼 한 파일 안의 위치가 아니라, 누른 곡이 그 자리에서 나옴 (public/js/ytprac.js)
+  const refs = w.recs.filter((r) => r['구분'] === '참고' && recSrc(r)), used = new Set();
+  const refRow = (x, o) => { refsOfSong(refs, x['제목']).forEach((r) => used.add(r)); return songCard(x, Object.assign({ mini: true, sheets: w.sheets, refs, pastRefs: w.pastRefs }, o)); };
+  const refSongs = [].concat(w.conti.map((x, i) => refRow(x, { index: i + 1, kind: '콘티' })), w.final.map((x) => refRow(x, { kind: '결단' })), w.closing.map((x) => refRow(x, { kind: '폐회송' })));
+  const canPlay = (h) => /data-cn-playat=|data-yp-audio/.test(h), loose = refs.filter((r) => !used.has(r));      // loose — 콘티의 어느 곡과도 제목이 안 맞는 음원
+  const looseRows = loose.map((r, i) => songCard({ ID: 'ref' + i, 팀ID: team, 제목: r['제목'] || '참고 음원' }, { mini: true, index: '♪', kind: '콘티', sheets: [], refs: [r], pastRefs: [] }));
+  const refN = refSongs.filter(canPlay).length + loose.length;
+  const tabs = KINDS.map(([k, f]) => { const n = k === '참고' ? refN : w.recs.filter(f).length; return `<a class="${k === kind ? 'on' : ''}" href="${q({ kind: k })}" aria-current="${k === kind ? 'page' : 'false'}">${k === '참고' ? '참고 음원' : k}${n ? ` · ${n}` : ''}</a>`; }).join('');
   // 이 예배의 레코딩이 하나도 없으면 — 지난 것을 대신 보여 주지 않고 「레코딩 추가하기」 만
-  if (!w.recs.some((r) => recSrc(r))) {
+  if (!w.recs.some((r) => recSrc(r)) && !(kind === '참고' && refN)) {
     const none = `
   ${pageShell.hero({ barOnly: true })}
   <section class="ls13-top"><a class="ls13-back" href="${back}">‹ ${esc(head)}</a><h1 class="ls14-none">아직 레코딩이 없어요</h1></section>
   <section class="ph-card ls13-sec ls14-add">${recUploadHtml(team, scope, { label: '레코딩 추가하기', back: q({}) })}</section>`;
     return spa.send(req, res, none, { title: `${team} 레코딩` });
+  }
+  if (kind === '참고') {
+    const html = `
+  ${pageShell.hero({ barOnly: true })}
+  <section class="ls13-top"><a class="ls13-back" href="${back}">‹ ${esc(head)}</a><nav class="ls13-tabs" aria-label="녹음 종류">${tabs}</nav></section>
+  <section class="ph-card ls13-sec ls14-ref"><div class="v13-sechead"><h2 class="ph-h2">곡별로 듣기</h2></div>
+    <div class="h14-songs">${refSongs.join('') || '<p class="ph-sub">아직 콘티에 곡이 없어요.</p>'}</div>
+    ${refSongs.some((h) => !canPlay(h)) ? '<p class="ls13-hint">재생 단추가 없는 곡은 MP3도 유튜브도 아직 없어요. 콘티의 「콘티 고치기」에서 그 곡에 올려 주세요.</p>' : ''}
+    ${looseRows.length ? `<div class="v13-sechead"><h2 class="ph-h2">그 밖의 음원</h2></div><div class="h14-songs">${looseRows.join('')}</div>` : ''}</section>
+  <section class="ph-card ls13-sec ls14-add">${recUploadHtml(team, scope, { label: '레코딩 추가하기', back: q({ kind }) })}</section>`;
+    return spa.send(req, res, html, { title: `${team} 참고 음원` });
   }
   let body;
   if (!cur) {
