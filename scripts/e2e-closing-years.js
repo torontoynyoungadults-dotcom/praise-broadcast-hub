@@ -54,7 +54,7 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   const cl = (f) => rowsOf('찬양콘티').filter((r) => r['구분'] === '폐회송' && f(r)).map((r) => r['제목']);
   let r = await fetch(BASE + '/conti?team=Kairos&date=2027-01-03'); await r.text();
   ok(JSON.stringify(cl((x) => x['날짜'] === '2027-01-03' && !x['행사ID'])) === '["주의 은혜라"]', '2027 주일: 자동으로 들어가 있던 2026 곡 → 2027 곡', cl((x) => x['날짜'] === '2027-01-03'));
-  ok(!rowsOf('악보저장소').some((f) => f['ID'] === 'FO') && rowsOf('녹음').some((x) => x['제목'] === '주의 은혜라' && x['날짜'] === '2027-01-03'), '옛 기본 악보는 빠지고 2027 MP3가 참고 음원으로');
+  ok(!rowsOf('악보저장소').some((f) => f['ID'] === 'FO') && rowsOf('녹음').some((x) => x['제목'].startsWith('주의 은혜라') && x['날짜'] === '2027-01-03'), '옛 기본 악보는 빠지고 2027 MP3가 참고 음원으로');
   r = await fetch(BASE + '/conti?team=Kairos&event=NYE'); const h = await r.text();
   ok(JSON.stringify(cl((x) => x['행사ID'] === 'NYE')) === '["축복합니다","주의 은혜라"]', '송구영신(12/31): 2026 · 2027 둘 다', cl((x) => x['행사ID'] === 'NYE'));
   r = await fetch(BASE + '/conti?team=Kairos&event=EV2'); const h2 = await r.text();
@@ -71,6 +71,9 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   ok(nye().includes('https://x.test/late27.mp3'), '관리에서 MP3를 올리면 송구영신 콘티의 다음 해 폐회송에도', nye());
   await cj.addAudio(TEAM, [{ 제목: 'y', 링크: 'https://x.test/old26.mp3' }], 2026);
   const hn = await (await fetch(BASE + '/conti?team=Kairos&event=NYE')).text(); ok(nye().includes('https://x.test/old26.mp3') && (hn.match(/data-yp-mp3=/g) || []).length === 2, '전에 올려 둔 MP3도 콘티를 열면 붙고 ▶ 가 나옴', nye());
+  await cj.addAudio(TEAM, [{ 제목: '새해 노래 (Inst.)', 링크: 'https://x.test/inst27.mp3' }], 2027); await require(path.join(ROOT, 'routes/conti')).backfillClosingAudio(TEAM, 2027);
+  const ir = () => rowsOf('녹음').filter((x) => x['링크'] === 'https://x.test/inst27.mp3'); ok(ir().length && ir().every((x) => / · Inst$/.test(x['제목'])), 'Inst 파일은 이름이 「곡 · Inst」', ir().map((x) => x['제목']));
+  ir().forEach((x) => { x['제목'] = x['제목'].replace(' · Inst', ''); }); await fetch(BASE + '/conti?team=Kairos&event=NYE'); ok(ir().every((x) => / · Inst$/.test(x['제목'])), '예전에 같은 이름으로 붙은 것도 열면 구분됨', ir().map((x) => x['제목']));
   // 예전에 머리말째 복사된 폐회송 악보 — 다음 해 곡으로 머리말 다시
   if (FILES['/sheet/AAAAAAAAAAAA']) {
     rowsOf('찬양콘티').push({ ID: 'C27', 팀ID: 'Kairos', 날짜: '2027-01-10', 행사ID: '', 구분: '폐회송', 순서: 1, 제목: '주의 은혜라', Key: 'D', 송폼: 'V-C' });

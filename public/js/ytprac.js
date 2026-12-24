@@ -62,18 +62,21 @@
     stop();
     [].forEach.call(document.querySelectorAll('audio'), function (m) { if (!m.paused) m.pause(); });      // 다른 녹음이 나오고 있으면 멈춤
     var items = o.items, mp3 = !!o.mp3, cur = o.at || 0, team = o.team || '', dead = false, player = null, ready = false, form = null, bad = {}, sent = {}, A = null, B = null, one = false;
+    var tr = mp3 ? items : o.alt ? o.alt.items : [], many = tr.length > 1;              // MP3 가 둘 이상(원곡 · Inst)이면 트랙을 재생 단추 바로 아래에 모두 보여 줌
     host.hidden = false; if (btn) btn.setAttribute('aria-expanded', 'true');
     host.innerHTML = '<div class="yp-top"><b class="yp-t" data-yp-now></b><span class="yp-k" data-yp-key></span><button type="button" class="yp-x" data-yp="close" aria-label="플레이어 닫기">' + I.x + '</button></div>' +
       (mp3 ? '<div data-yp-slot></div>' : '<div class="yp-video"><div data-yp-slot></div></div>') + '<p class="yp-msg" data-yp-msg role="status" hidden></p>' +
       '<div class="yp-ctl">' + (o.all ? '<button type="button" data-yp="prev" aria-label="이전 곡">' + I.prev + '</button>' : '') +
         '<button type="button" data-yp="back" aria-label="10초 뒤로">' + I.back + '<small>10</small></button><button type="button" class="yp-play" data-yp="play" aria-label="재생">' + I.play + '</button><button type="button" data-yp="fwd" aria-label="10초 앞으로">' + I.fwd + '<small>10</small></button>' +
         (o.all ? '<button type="button" data-yp="next" aria-label="다음 곡">' + I.next + '</button>' : '') + '</div>' +
-      (o.alt ? '<div class="yp-row"><span>듣기</span><div class="yp-seg" role="group" aria-label="듣기"><button type="button" data-yp="' + (mp3 ? 'alt' : '') + '" class="' + (mp3 ? '' : 'on') + '" aria-pressed="' + !mp3 + '">유튜브</button><button type="button" data-yp="' + (mp3 ? '' : 'alt') + '" class="' + (mp3 ? 'on' : '') + '" aria-pressed="' + mp3 + '">MP3</button></div></div>' : '') +
+      (many ? '<ol class="yp-list yp-tracks" aria-label="트랙">' + (o.alt ? '<li><button type="button" data-yp="' + (mp3 ? 'alt' : '') + '" class="' + (mp3 ? '' : 'on') + '"><span>▶</span><b>유튜브 영상</b><em>' + (mp3 ? '' : '지금') + '</em></button></li>' : '') +
+        tr.map(function (it, i) { return '<li><button type="button" ' + (mp3 ? 'data-yp-i' : 'data-yp-tr') + '="' + i + '"><span>' + (i + 1) + '</span><b>' + esc(it.t) + '</b><em></em></button></li>'; }).join('') + '</ol>' : '') +
+      (o.alt && !many ? '<div class="yp-row"><span>듣기</span><div class="yp-seg" role="group" aria-label="듣기"><button type="button" data-yp="' + (mp3 ? 'alt' : '') + '" class="' + (mp3 ? '' : 'on') + '" aria-pressed="' + !mp3 + '">유튜브</button><button type="button" data-yp="' + (mp3 ? '' : 'alt') + '" class="' + (mp3 ? 'on' : '') + '" aria-pressed="' + mp3 + '">MP3</button></div></div>' : '') +
       '<div class="yp-row"><span>빠르기</span><div class="yp-seg" role="group" aria-label="빠르기">' + RATES.map(function (r) { return '<button type="button" data-yp-rate="' + r + '">' + (r === 1 ? '원래' : r + '배') + '</button>'; }).join('') + '</div></div>' +
       '<div class="yp-row"><span>반복</span><div class="yp-seg" role="group" aria-label="반복"><button type="button" data-yp="a">A 여기부터</button><button type="button" data-yp="b">B 여기까지</button><button type="button" data-yp="one" aria-pressed="false">한 곡 반복</button></div></div>' +
       '<p class="yp-ab" data-yp-ab hidden></p>' +
       (team && !mp3 ? '<div class="yp-form" data-cn-yform></div>' : '') +
-      ((o.all || mp3) && items.length > 1 ? '<ol class="yp-list">' + items.map(function (it, i) { return '<li><button type="button" data-yp-i="' + i + '"><span>' + esc(it.n || '') + '</span><b>' + (it.n ? '' : '<small>' + esc(it.k) + '</small> ') + esc(it.t) + '</b><em></em></button></li>'; }).join('') + '</ol>' : '') +
+      (o.all && items.length > 1 ? '<ol class="yp-list">' + items.map(function (it, i) { return '<li><button type="button" data-yp-i="' + i + '"><span>' + esc(it.n || '') + '</span><b>' + (it.n ? '' : '<small>' + esc(it.k) + '</small> ') + esc(it.t) + '</b><em></em></button></li>'; }).join('') + '</ol>' : '') +
       (mp3 ? '<button type="button" class="yp-ks" data-as-open data-yp="ks">키 바꿔 듣기</button>' : '<a class="yp-ext" data-yp-ext target="_blank" rel="noopener">유튜브에서 열기</a>');
     var q = function (s) { return host.querySelector(s); }, msg = q('[data-yp-msg]');
     function say(t) { msg.hidden = !t; msg.textContent = t || ''; }
@@ -147,6 +150,7 @@
       var b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
       if (b.hasAttribute('data-yp-i')) { var i = +b.getAttribute('data-yp-i'); delete bad[i]; return go(i); }
       if (b.hasAttribute('data-yp-rate')) { rate = +b.getAttribute('data-yp-rate'); P('setPlaybackRate', rate); return paint(); }
+      if (b.hasAttribute('data-yp-tr')) { var o3 = o.alt; o3.alt = o; o3.at = +b.getAttribute('data-yp-tr'); kill(); return start(host, o3, btn); }
       var a = b.getAttribute('data-yp'), t = now(); if (!a) return;
       if (a === 'close') { var back = btn; kill(); if (back && document.contains(back)) back.focus(); return; }
       if (a === 'alt') { var o2 = o.alt; o2.alt = o; kill(); return start(host, o2, btn); }

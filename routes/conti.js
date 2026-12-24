@@ -227,6 +227,16 @@ async function loadWeek(team, scope) {
  *  한 번 들어간 뒤로는(이미 있으면) 다시 넣지 않아서, 그 주만 따로 고쳐도(또는 1년에 한 번 바뀌어도) 다음 주엔 다시 기본값으로 돌아옵니다.
  *  주일 외 찬양(행사)은 순서가 달라질 수 있어 자동으로 넣지 않습니다. */
 /** 폐회송 참고 음원을 그 주 녹음 탭에 (이미 같은 링크가 있으면 건너뜀). 참고 음원은 제목으로 곡을 찾으니 제목 = 폐회송 제목 */
+/** 참고 음원 이름 — 한 곡에 여러 개(원곡 · Inst)일 때 구분되게 「곡 제목 · Inst」 (앞은 늘 곡 제목 — 곡과 잇는 규칙이 제목이라). name = 파일 이름이나 적은 이름 */
+function trackTitle(song, name) {
+  const t = String(song || '').trim(), raw = String(name || '').replace(/\.[A-Za-z0-9]{2,5}$/, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || !raw || raw === '참고 음원' || refNorm(raw) === refNorm(t)) return t;
+  const k = /(^|[^a-z])inst(rumental)?([^a-z]|$)|반주/i.test(raw) ? 'Inst' : /(^|[^a-z])mr([^a-z]|$)/i.test(raw) ? 'MR' : '';
+  if (k) return t + ' · ' + k;
+  const rest = (raw.toLowerCase().startsWith(t.toLowerCase()) ? raw.slice(t.length) : raw).replace(/^[\s·\-(\[]+|[\s·\-)\]]+$/g, '');
+  return rest ? (t + ' · ' + rest.slice(0, 40)).slice(0, 120) : t;
+}
+const trackSong = (title) => String(title || '').split(' · ')[0];
 async function addClosingAudio(team, scope, title, list) {
   if (!list || !list.length || !title) return 0;
   const have = new Set((await sheetsDb.readAll('녹음', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '참고').map((r) => String(r['링크'])));
@@ -234,7 +244,7 @@ async function addClosingAudio(team, scope, title, list) {
   for (const a of list) {
     if (have.has(a['링크'])) continue;
     await sheetsDb.appendRow('녹음', { 'ID': 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope),
-      '구분': '참고', '제목': title, '링크': a['링크'], '올린사람': '관리(폐회송 참고 음원)', '올린시각': new Date().toISOString() });
+      '구분': '참고', '제목': trackTitle(title, a['제목']), '링크': a['링크'], '올린사람': '관리(폐회송 참고 음원)', '올린시각': new Date().toISOString() });
     n++;
   }
   return n;
@@ -263,6 +273,10 @@ async function healClosingAudio(team, scope, mine) {
     const d = await closingHymn.get(team, y); if (!d || !mine.some((r) => String(r['제목'] || '') === d['제목'])) continue;
     const list = await closingHymn.getAudio(team, y, true); if (!list.length) continue;
     have = have || new Set((await sheetsDb.readAll('녹음')).filter((r) => r['팀ID'] === team && r['구분'] === '참고').map((r) => String(r['링크'])));
+    // 예전에 곡 제목만으로 붙인 것 — 관리에 적힌 이름으로 구분 (원곡 · Inst)
+    const fix = (await sheetsDb.readAll('녹음')).filter((r) => r['팀ID'] === team && r['구분'] === '참고' && r['올린사람'] === '관리(폐회송 참고 음원)' && r['제목'] === d['제목'])
+      .map((r) => { const a = list.find((x) => x['링크'] === r['링크']); return { row: r.__row, header: '제목', value: a ? trackTitle(d['제목'], a['제목']) : '' }; }).filter((c) => c.value && c.value !== d['제목']);
+    if (fix.length) await sheetsDb.updateCells('녹음', fix);
     const miss = list.filter((a) => !have.has(a['링크']));
     if (miss.length) { await addClosingAudio(team, scope, d['제목'], miss); miss.forEach((a) => have.add(a['링크'])); }
   }
@@ -333,7 +347,7 @@ async function fixClosingSheetHeaders(team, scope, closingRows) {
 async function removeAutoClosing(team, scope, row) {
   const sheets = (await sheetsDb.readAll('악보저장소', { fresh: true })).filter((f) => f['팀ID'] === team && String(f['곡ID']) === String(row['ID']) && String(f['올린사람'] || '') === '관리(폐회송 기본 악보)');
   if (sheets.length) await sheetsDb.deleteRows('악보저장소', sheets.map((f) => f.__row));
-  const recs = (await sheetsDb.readAll('녹음', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '참고' && String(r['제목']) === String(row['제목']) && String(r['올린사람'] || '') === '관리(폐회송 참고 음원)');
+  const recs = (await sheetsDb.readAll('녹음', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '참고' && (String(r['제목']) === String(row['제목']) || String(r['제목']).startsWith(row['제목'] + ' · ')) && String(r['올린사람'] || '') === '관리(폐회송 참고 음원)');
   if (recs.length) await sheetsDb.deleteRows('녹음', recs.map((r) => r.__row));
   const cur = (await sheetsDb.readAll('찬양콘티', { fresh: true })).find((r) => String(r['ID']) === String(row['ID']) && r['팀ID'] === team);
   if (cur) await sheetsDb.deleteRow('찬양콘티', cur.__row);
@@ -684,6 +698,11 @@ const IC2 = {
   pen: I2('<path d="M5 19l1-4L16.2 4.8l3 3L9 18z"/><path d="M14 7l3 3"/>', 21),
   grip: I2('<path d="M5 8.5h14M5 12h14M5 15.5h14"/>', 21),
 };
+/** 다른 날짜에 올린 같은 곡 음원 — 가장 최근에 올린 날짜 것 모두 (원곡 · Inst) */
+function pastTracks(refs, nt) {
+  const m = nt ? (refs || []).filter((r) => (refNorm(r['제목']) === nt || refNorm(trackSong(r['제목'])) === nt) && recSrc(r)) : [];
+  const seen = new Set(); return m.filter((r) => r['날짜'] === m[0]['날짜'] && !seen.has(r['링크']) && seen.add(r['링크']));
+}
 function songCard(s, o) {
   if (o.bigForm) return songCardWide(s, o);                                   // 방송팀 보기 전용 화면(routes/guest.js)은 예전 모양 그대로
   const { editable, roster, byPos, sheets, tagSet, index, kind, jumps, refs, back, changed, mini } = o;
@@ -693,8 +712,8 @@ function songCard(s, o) {
   const yt = s['유튜브'] ? ytLinkOf(s['유튜브']) : '', vid = youtube.idOf(s['유튜브']);
   // 듣기는 단추 하나 — 유튜브가 있으면 영상, MP3만 있으면 MP3, 둘 다 있으면 플레이어 안에서 「유튜브 | MP3」 로 바꿈 (public/js/ytprac.js)
   const rfAll = refsOfSong(refs, s['제목']), own = rfAll.filter((r) => recSrc(r)), nt = refNorm(s['제목']);
-  const au = own.length ? own : (o.pastRefs || []).filter((r) => nt && refNorm(r['제목']) === nt && recSrc(r)).slice(0, 1), rf = mini ? [] : rfAll.filter((r) => !recSrc(r));
-  const auJ = au.length ? esc(JSON.stringify(au.map((r) => ({ id: recSrc(r), t: au.length > 1 ? String(r['제목'] || title) : title, k: '', key: keyT, bpm })))) : '';
+  const au = own.length ? own : pastTracks(o.pastRefs, nt), rf = mini ? [] : rfAll.filter((r) => !recSrc(r));
+  const auJ = au.length ? esc(JSON.stringify(au.map((r, i) => ({ id: recSrc(r), t: au.filter((x) => String(x['제목']) === String(r['제목'])).length > 1 ? `${r['제목']} · 트랙 ${i + 1}` : au.length > 1 ? String(r['제목'] || title) : title, k: '', key: keyT, bpm })))) : '';
   const play = vid ? `<button type="button" class="c2-i c2-view" data-cn-playat="${esc(vid)}" data-team="${esc(s['팀ID'])}" data-yp-item="${esc(JSON.stringify(ytItem(s, isFinal ? '설교 후' : isClosing ? '폐회송' : '콘티', side ? 0 : index)))}"${auJ ? ` data-yp-mp3="${auJ}"` : ''} aria-expanded="false" aria-label="${esc(title)} 영상 보며 연습" title="영상 보며 연습">${IC2.play}</button>`
     : auJ ? `<button type="button" class="c2-i c2-view" data-yp-audio data-yp-mp3="${auJ}" aria-expanded="false" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</button>`
     : yt ? `<a class="c2-i c2-view" href="${esc(yt)}" target="_blank" rel="noopener" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</a>` : '';
@@ -2686,6 +2705,7 @@ router.post('/conti/recordings', requireTeam, recIngest.big.single('파일'), gu
   }
   try { if (req.file) link = await recIngest.store(req.file); } catch (e) { console.error('[녹음 업로드 실패]', e.message); return res.status(400).type('text').send(e.message || '녹음을 올리지 못했어요.'); }
   if (!link) return backTo(req, res, team, scope);
+  if (b['구분'] === '참고' && title && req.file) title = trackTitle(title, req.file.originalname);      // 한 곡에 원곡 · Inst 를 같이 올려도 이름이 구분되게
   if (!title) title = await autoRecTitle(req.file, String(b['링크'] || '').trim());
   await sheetsDb.appendRow('녹음', {
     'ID': 'R' + Date.now().toString(36), '팀ID': team, ...scopeFields(scope),

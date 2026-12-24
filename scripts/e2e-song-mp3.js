@@ -101,6 +101,12 @@ const dh = require(path.join(ROOT, 'lib/dateHead'));
   await page.click(G + '[data-yp-i="1"]'); await page.waitForFunction(() => /\/t\/c\.wav/.test(document.querySelector('[data-yp-host] audio').src)); ok(true, '두 번째 MP3');
   await page.click(G + '[data-as-open]'); await sleep(500); ok(await au('a ? a.paused : true'), '「키 바꿔 듣기」를 열면 이 재생은 멈춤'); await shot('mp3-key');
   await page.goto(U); await page.click('#song-D [data-yp-audio]'); await page.waitForFunction(() => /재생하지 못했어요/.test(document.querySelector('#song-D [data-yp-msg]').textContent)); ok(true, '없는 파일이면 안내');
+  // 원곡 + Inst — 유튜브도 있는 곡(A)
+  rowsOf('녹음').push(rec('R7', 'Way Maker · Inst', 'inst')); await page.goto(U); await page.click(A + '[data-cn-playat]'); await page.waitForSelector(H + '.yp-tracks');
+  const tk = () => page.locator(H + '.yp-tracks li').allTextContents(); ok((await tk()).length === 3 && /유튜브/.test((await tk())[0]) && /1Way Maker$/.test((await tk())[1]) && /Way Maker · Inst/.test((await tk())[2]), '▶ 를 누르면 유튜브 · 원곡 · Inst 가 모두 보임', await tk()); await shot('tracks-yt');
+  await page.click(H + '[data-yp-tr="1"]'); await page.waitForFunction(() => /inst\.wav/.test((document.querySelector('[data-yp-host] audio') || {}).src || '')); ok(/지금/.test((await tk())[2]) && !/지금/.test((await tk())[0]), 'Inst 를 누르면 바로 Inst'); await shot('tracks-mp3'); ok(await fits(), '옆으로 안 넘침');
+  await page.click(H + '[data-yp-i="0"]'); await page.waitForFunction(() => /\/a\.wav/.test(document.querySelector('[data-yp-host] audio').src)); await page.click(H + '.yp-tracks [data-yp="alt"]'); await page.waitForSelector(H + '.yp-video'); ok(true, '원곡 → 유튜브로 다시');
+  rowsOf('녹음').splice(rowsOf('녹음').findIndex((r) => r['ID'] === 'R7'), 1);
   rowsOf('녹음').push(Object.assign(rec('R9', 'Holy Forever', 'old'), { 날짜: '2026-11-01' })); await page.goto(U); ok(await page.locator('#song-B [data-yp-mp3]').count() === 1, '다른 날 올린 같은 곡 MP3도 여기서 들음');
   console.log('■ 홈 · 넓은 화면');
   await page.goto(BASE + '/'); ok(await page.locator(P + '[data-yp-audio]').count() === 1 && await fits(), '홈에도 ▶'); const lined = () => page.evaluate(() => { const r = [...document.querySelectorAll('.h14-songs .c2-row')], x = r.map((e) => Math.round(e.querySelector('.c2-k').getBoundingClientRect().right)); return new Set(x).size === 1 && r.every((e) => { const k = e.querySelector('.c2-k').getBoundingClientRect(), a = e.querySelector('.c2-acts').firstElementChild; return !a || a.getBoundingClientRect().left >= k.right - 1; }); });

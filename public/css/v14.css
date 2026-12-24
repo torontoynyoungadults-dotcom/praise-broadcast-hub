@@ -451,3 +451,4 @@ html body .yp .yp-bar input::-moz-range-track { height: 6px; background: #E4E3DF
 html body .yp .yp-bar input:focus-visible { outline: 2px solid #C6A664; }
 html body .yp .yp-ks { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; min-height: 44px; margin-top: 12px; text-align: center; font-size: 14px; border: 1px solid #CFCDC6; color: #17201C; }
 .ch-yadd > summary b { color: #6E5A2E; } .ch-ydel { margin: 10px 0 0; text-align: right; }
+html body .yp .yp-tracks { margin: 12px 0 14px; } .yp-tracks b { overflow-wrap: anywhere; } .yp-tracks em { white-space: nowrap; }
