@@ -217,6 +217,8 @@ async function loadWeek(team, scope) {
     closing: list.filter((r) => r['구분'] === '폐회송').sort(order),
     sheets: mine(sheets),
     recs: mine(recs),
+    // 다른 날짜에 올린 참고 음원(MP3) — 제목이 똑같은 곡이면 여기서도 들음 (라이브 악보와 같은 규칙, 최근 것부터)
+    pastRefs: recs.filter((r) => r['팀ID'] === team && r['구분'] === '참고' && !inScope(r, scope)).sort((a, b) => String(b['날짜'] || '').localeCompare(String(a['날짜'] || ''))),
     comments: mine(comments).sort((a, b) => String(a['작성시각']).localeCompare(String(b['작성시각']))),
   };
 }
@@ -240,17 +242,31 @@ async function addClosingAudio(team, scope, title, list) {
 /** 관리에서 폐회송 MP3 를 올리면 — 그 해에 폐회송이 이미 들어가 있는 오늘 이후 주일들에도 바로 붙임 */
 async function backfillClosingAudio(team, year) {
   const today = week.todayStr();
-  const rows = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && r['구분'] === '폐회송' && !r['행사ID']
-    && String(r['날짜'] || '') >= today && String(r['날짜'] || '').slice(0, 4) === String(year));
+  const rows = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && r['구분'] === '폐회송' && String(r['날짜'] || '') >= today);
+  const def = await closingHymn.get(team, year), list = await closingHymn.getAudio(team, year);
   let n = 0;
   for (const r of rows) {
-    const scope = { event: '', date: String(r['날짜']) };
-    if ((await closingHymn.resolveYear(team, scope.date)) !== Number(year)) continue;   // 그 주일이 다른 해 값을 쓰면 건너뜀
-    n += await addClosingAudio(team, scope, String(r['제목'] || ''), await closingHymn.getAudio(team, scope.date));
+    const event = String(r['행사ID'] || ''), scope = { event, date: String(r['날짜']) };
+    // 주일은 그 해 값을 쓰는 주일만 · 주일 외 찬양(송구영신 등)은 날짜와 상관없이 그 해 곡이 들어가 있으면 (12/31 에 다음 해 곡도 있음)
+    if (event ? !def || String(r['제목'] || '') !== def['제목'] : (await closingHymn.resolveYear(team, scope.date)) !== Number(year)) continue;
+    n += await addClosingAudio(team, scope, String(r['제목'] || ''), list);
   }
   return n;
 }
 router.backfillClosingAudio = backfillClosingAudio;
+
+/** 이미 들어가 있는 폐회송인데 관리에서 올린 MP3 가 이 팀 녹음 어디에도 없으면 붙임 (예전에 행사 콘티에는 안 붙던 것도 열 때 채워짐) */
+async function healClosingAudio(team, scope, mine) {
+  if (!mine.length || String(scope.date || '') < week.todayStr()) return;
+  let have = null;
+  for (const y of await closingHymn.yearsSet(team)) {
+    const d = await closingHymn.get(team, y); if (!d || !mine.some((r) => String(r['제목'] || '') === d['제목'])) continue;
+    const list = await closingHymn.getAudio(team, y, true); if (!list.length) continue;
+    have = have || new Set((await sheetsDb.readAll('녹음')).filter((r) => r['팀ID'] === team && r['구분'] === '참고').map((r) => String(r['링크'])));
+    const miss = list.filter((a) => !have.has(a['링크']));
+    if (miss.length) { await addClosingAudio(team, scope, d['제목'], miss); miss.forEach((a) => have.add(a['링크'])); }
+  }
+}
 
 /** 폐회송 한 곡을 그 주(또는 행사)에 넣음 — 그 해 기본값(제목 등) + 기본 악보 + 참고 음원(MP3). 넣은 곡 ID */
 async function insertClosing(team, scope, year, order) {
@@ -334,7 +350,7 @@ async function ensureClosingHymn(team, scope, eventRow) {
   try {
     const rows = await sheetsDb.readAll('찬양콘티', { fresh: true });
     const mine = rows.filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
-    if (mine.length) await fixClosingSheetHeaders(team, scope, mine);
+    if (mine.length) { await fixClosingSheetHeaders(team, scope, mine); await healClosingAudio(team, scope, mine); }
     if (scope.event) {
       if (mine.length || !isNewYearEve(scope, eventRow)) return;
       const y = closingHymn.yearOf(scope.date);
@@ -675,22 +691,24 @@ function songCard(s, o) {
   const title = String(s['제목'] || '').trim() || '(제목 없음)', keyT = String(s['Key'] || '').replace(/\s*-+>\s*/g, '→').trim(), bpm = String(s['BPM'] || '').trim();
   const mine = (sheets || []).filter((f) => f['곡ID'] === s['ID']);
   const yt = s['유튜브'] ? ytLinkOf(s['유튜브']) : '', vid = youtube.idOf(s['유튜브']);
-  const play = vid ? `<button type="button" class="c2-i c2-view" data-cn-playat="${esc(vid)}" data-team="${esc(s['팀ID'])}" data-yp-item="${esc(JSON.stringify(ytItem(s, isFinal ? '설교 후' : isClosing ? '폐회송' : '콘티', side ? 0 : index)))}" aria-expanded="false" aria-label="${esc(title)} 영상 보며 연습" title="영상 보며 연습">${IC2.play}</button>`
+  // 듣기는 단추 하나 — 유튜브가 있으면 영상, MP3만 있으면 MP3, 둘 다 있으면 플레이어 안에서 「유튜브 | MP3」 로 바꿈 (public/js/ytprac.js)
+  const rfAll = refsOfSong(refs, s['제목']), own = rfAll.filter((r) => recSrc(r)), nt = refNorm(s['제목']);
+  const au = own.length ? own : (o.pastRefs || []).filter((r) => nt && refNorm(r['제목']) === nt && recSrc(r)).slice(0, 1), rf = mini ? [] : rfAll.filter((r) => !recSrc(r));
+  const auJ = au.length ? esc(JSON.stringify(au.map((r) => ({ id: recSrc(r), t: au.length > 1 ? String(r['제목'] || title) : title, k: '', key: keyT, bpm })))) : '';
+  const play = vid ? `<button type="button" class="c2-i c2-view" data-cn-playat="${esc(vid)}" data-team="${esc(s['팀ID'])}" data-yp-item="${esc(JSON.stringify(ytItem(s, isFinal ? '설교 후' : isClosing ? '폐회송' : '콘티', side ? 0 : index)))}"${auJ ? ` data-yp-mp3="${auJ}"` : ''} aria-expanded="false" aria-label="${esc(title)} 영상 보며 연습" title="영상 보며 연습">${IC2.play}</button>`
+    : auJ ? `<button type="button" class="c2-i c2-view" data-yp-audio data-yp-mp3="${auJ}" aria-expanded="false" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</button>`
     : yt ? `<a class="c2-i c2-view" href="${esc(yt)}" target="_blank" rel="noopener" aria-label="${esc(title)} 듣기" title="듣기">${IC2.play}</a>` : '';
   const sheetBtn = mine.length ? `<button type="button" class="c2-i c2-view" data-cn-svopen aria-expanded="false" aria-label="${esc(title)} 악보 보기" title="악보 보기${mine.length > 1 ? ` (${mine.length}개)` : ''}">${IC2.sheet}</button>` : '';
   const ed = editable && !mini ? `<button type="button" class="c2-i c2-ed" data-c2-pen aria-expanded="false" aria-label="${esc(title)} 고치기" title="곡 정보 고치기">${IC2.pen}</button>${side ? '' : `<button type="button" class="c2-i c2-ed c2-grip" data-cn-grip aria-label="끌어서 순서 바꾸기 (위·아래 방향키로도 옮겨요)" title="끌어서 순서 바꾸기">${IC2.grip}</button>`}` : '';
   const jp = jumps && jumps[s['ID']];
   const jump = jp && !mini ? `<button type="button" class="c2-jump c2-view" data-rp-jump="${esc(jp.src)}" data-rp-t="${jp.t}" data-rp-song="${esc(title)}" data-rp-kind="${esc(jp.kind || '')}" title="${jp.kind} ${jp.video ? '영상' : '녹음'} — 이 곡 시작(${mmss(jp.t)})부터 재생">${jp.kind} ${jp.video ? '영상' : '녹음'} ${mmss(jp.t)}부터</button>` : '';
-  // 올려 둔 MP3(참고 음원) — ▶ MP3 를 누르면 곡 아래에 플레이어 (public/js/ytprac.js). 앱에서 못 트는 링크만 예전처럼 아래에 따로
-  const rfAll = refsOfSong(refs, s['제목']), au = rfAll.filter((r) => recSrc(r)), rf = mini ? [] : rfAll.filter((r) => !recSrc(r));
-  const auBtn = au.length ? `<button type="button" class="c2-i c2-mp3 c2-view" data-yp-audio="${esc(JSON.stringify(au.map((r) => ({ id: recSrc(r), t: au.length > 1 ? String(r['제목'] || title) : title, k: 'MP3', key: keyT, bpm }))))}" aria-expanded="false" aria-label="${esc(title)} MP3 듣기" title="올려 둔 MP3 듣기">${IC2.play}<small>MP3</small></button>` : '';
   return `<div class="cn-song c2${mini ? ' mini' : ''}${side ? ' side' : ''}" id="song-${esc(s['ID'])}" data-song="${esc(s['ID'])}">
     <div class="c2-row">
       <span class="c2-no${side ? '' : ' cn-no'}">${side ? '' : esc(index)}</span>
       <span class="c2-t">${side ? `<small>${isFinal ? '설교 후' : '폐회송'}</small>` : ''}<b>${esc(title)}</b>${changedChip(changed && changed[s['ID']])}${s['팀'] && !mini ? `<i>${esc(s['팀'])}</i>` : ''}</span>
       <span class="c2-k">${keyT || bpm ? `<b><small>Key</small> ${esc(keyT || '–')}</b><b><small>BPM</small> ${esc(bpm || '–')}</b>` : ''}</span>
       ${mini ? '' : `<div class="c2-f">${s['송폼'] ? formChips(s['송폼']) : ''}</div>`}
-      <span class="c2-acts">${play}${auBtn}${sheetBtn}${ed}</span>
+      <span class="c2-acts">${play}${sheetBtn}${ed}</span>
       ${!mini && (s['비고'] || jump) ? `<div class="c2-n">${s['비고'] ? noteHtml(s['비고'], tagSet) : ''}${jump}</div>` : ''}
     </div>
     ${vid || au.length ? '<div class="yp" data-yp-host hidden></div>' : ''}
@@ -1281,7 +1299,7 @@ router.get('/conti', requireTeam, async (req, res) => {
     cal: { base: `/conti?team=${encodeURIComponent(team)}&date=`, me: meCal, ev: evCal }, calLink: isGuestM ? '' : `/events?team=${encodeURIComponent(team)}` });
   const tagSet = ALL_POSITIONS.concat(roster).sort((a, b) => b.length - a.length);
   const markSongs = songsForMarks(w);                                     // 녹음 플레이어 — 곡 시작 위치 찍기
-  const songCtx = { editable: true, roster, byPos, sheets: w.sheets, tagSet, jumps: songJumps(w.recs), refs: w.recs.filter((r) => r['구분'] === '참고'), changed: changedSongs(chg) };
+  const songCtx = { editable: true, roster, byPos, sheets: w.sheets, tagSet, jumps: songJumps(w.recs), refs: w.recs.filter((r) => r['구분'] === '참고'), pastRefs: w.pastRefs, changed: changedSongs(chg) };
   const kakao = kakaoFor({ date, scope, eventRow, pinfo, w, byPos, infoMap });
   const media = await mediaInfo(ctx, team, scope);
 
@@ -1644,7 +1662,7 @@ router.get('/practice-conti', requireTeam, async (req, res) => {
       const tagSet = ALL_POSITIONS.concat(roster).sort((a, b) => b.length - a.length);
       const chg = await contiLog.changesSince(team, me, contiLog.keyOf(scope)).catch(() => ({ first: false, items: [] }));   // 주일 콘티와 같은 "바뀐 게 있어요" (보면 확인 처리)
       const hHref = histUrl(team, scope, { back: q(cur.date) });
-      const songCtx = { editable: true, roster, byPos, sheets: w.sheets, tagSet, jumps: songJumps(w.recs), refs: w.recs.filter((r) => r['구분'] === '참고'), back: q(cur.date), changed: changedSongs(chg) };
+      const songCtx = { editable: true, roster, byPos, sheets: w.sheets, tagSet, jumps: songJumps(w.recs), refs: w.recs.filter((r) => r['구분'] === '참고'), pastRefs: w.pastRefs, back: q(cur.date), changed: changedSongs(chg) };
           // 이 연습에 오는 사람 — 편성된 사람 중 '연습 불참'(또는 둘 다 불참)이 아닌 사람
       const inT = (r) => (t.event ? r['행사ID'] === t.event : (!r['행사ID'] && r['날짜'] === t.date));
       const offNames = new Set(O.filter((r) => String(r['날짜']) === t.key && String(r['구분'] || '').trim() !== '예배').map((r) => String(r['이름'] || '').trim()));

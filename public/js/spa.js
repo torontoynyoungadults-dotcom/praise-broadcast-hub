@@ -30,11 +30,28 @@
       return ok;
     } catch (e) { return false; }
   }
-  function loadPartial(urlStr, push, keepY) {
+  /* 라이브 악보를 닫고 온 콘티 (?_live=1) — 주소를 원래대로. 기기에 받아 둔 화면이면(data-held) 뒤에서 새로 받아, 달라졌을 때만 보던 자리 그대로 바꿈 */
+  function held() {
+    var root = document.documentElement, was = root.hasAttribute('data-held'); root.removeAttribute('data-held');
+    if (/[?&]_live=1/.test(location.search)) { try { history.replaceState(history.state, '', location.pathname + location.search.replace(/([?&])_live=1(&|$)/, function (m, a, z) { return z ? a : ''; }) + location.hash); } catch (e) {} }
+    if (!was || navigator.onLine === false || !window.caches) return;
+    var url = location.href, tries = 0;
+    function busy() { return root.classList.contains('cn-editing') || document.querySelector('dialog[open], #ph-tabbody [aria-expanded="true"]') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') || [].some.call(document.querySelectorAll('audio, video'), function (m) { return !m.paused; }); }
+    function swap() { if (location.href !== url) return; if (busy()) { if (tries++ < 60) setTimeout(swap, 3000); return; } loadPartial(location.pathname + location.search, false, window.pageYOffset || 0, true); }
+    caches.open('ph-pages-v1').then(function (c) {
+      return Promise.all([c.match(url).then(function (r) { return r ? r.text() : ''; }), fetch(url, { credentials: 'same-origin' })]).then(function (x) {
+        if (x[1].redirected) { location.reload(); return; }                         // 로그인이 풀림 등
+        if (x[1].status !== 200) return;
+        var cp = x[1].clone();
+        return x[1].text().then(function (t) { c.put(url, cp).catch(function () {}); if (t !== x[0]) swap(); });
+      });
+    }).catch(function () { /* 인터넷이 끊기면 받아 둔 화면 그대로 */ });
+  }
+  function loadPartial(urlStr, push, keepY, quiet) {
     var sep = urlStr.indexOf('?') === -1 ? '?' : '&';
     var tabbody = document.getElementById('ph-tabbody');
     if (navigator.onLine === false) { location.href = urlStr; return; }              // 인터넷 없음 — 화면째 열면 서비스워커가 저장해 둔 것을 보여 줌
-    if (tabbody) tabbody.classList.add('ph-loading');
+    if (tabbody && !quiet) tabbody.classList.add('ph-loading');
     var ctl = window.AbortController ? new AbortController() : null, slow = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : 0;   // 너무 느리면 저장해 둔 화면이라도 (아래 catch)
     fetch(urlStr + sep + 'partial=1&_b=' + encodeURIComponent(window.PH_BUILD || ''), { headers: { 'X-PH-Partial': '1' }, credentials: 'same-origin', signal: ctl ? ctl.signal : undefined })
       .then(function (r) {
@@ -44,7 +61,7 @@
         return r.json();
       })
       .then(function (d) {
-        if (d && d.redirect) { loadPartial(d.redirect, push, keepY); return; }      // 서버가 "다른 화면으로" 라고 알려 줌 (첫 화면 → 예배콘티 등)
+        if (d && d.redirect) { loadPartial(d.redirect, push, keepY, quiet); return; }      // 서버가 "다른 화면으로" 라고 알려 줌 (첫 화면 → 예배콘티 등)
         if (!tabbody) { location.href = urlStr; return; }
         var same = typeof keepY === 'number' && sameScreen(urlStr);
         try { document.dispatchEvent(new CustomEvent('ph:before-swap', { detail: { url: urlStr } })); } catch (e) { /* 떠나기 전 알림 — 재생 넘기기 등 */ }
@@ -119,4 +136,5 @@
     if (!isSpaPath(location.pathname)) { location.reload(); return; }      // 스케줄표 · 라이브러리 · 라이브 악보는 페이지째
     loadPartial(location.pathname + location.search, false);
   });
+  held();
 })();

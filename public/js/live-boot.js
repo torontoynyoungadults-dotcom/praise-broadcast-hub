@@ -82,18 +82,22 @@
     box.innerHTML = '<p>' + String(msg).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }) + '</p><p><a href="' + (B.back || '/conti') + '">← 예배콘티로 돌아가기</a></p>';
   }
 
-  /* 닫기(✕ · Esc) → 예배콘티로. 악보 화면은 이미 지워졌으므로 "돌아가는 중…" 안내와 링크를 바로 보여 줍니다
-     (예전: 서버가 늦게 답하면 그동안 아무것도 없는 흰 화면, 뒤로 가기 · 앱 전환으로 이 페이지가 되살아나면 빈 화면에 갇혀 앱을 다시 켜야 했음).
+  /* 닫기(✕ · Esc) → 예배콘티로. 콘티가 뜰 때까지 보던 악보를 그대로 두고(안내 화면이 번쩍이지 않게), 콘티는 기기에 받아 둔 것을 바로 엶
+     (주소의 _live=1 — public/sw.js 가 보관본을 먼저 주고, public/js/spa.js 가 뒤에서 새 내용으로 바꿈). 2초 넘게 안 넘어가면 그때 안내와 링크.
      location.replace — 닫은(빈) 라이브 악보 페이지를 방문 기록에 남기지 않습니다. */
   var closed = false;
   function backUrl() { return B.back || '/conti'; }
-  function leave() {
+  function quickUrl() { var u = backUrl(); return /\/conti\?/.test(u) && u.indexOf('#') < 0 ? u + '&_live=1' : u; }
+  function leave(view) {
     closed = true;
     var box = doc.getElementById('lvFallback'), url = backUrl();
-    if (box) {
+    if (view) { view.style.pointerEvents = 'none'; view.setAttribute('aria-hidden', 'true'); }
+    setTimeout(function () {
+      if (view) view.remove();
+      if (!box) return;
       box.style.display = '';
       box.innerHTML = '<p>예배콘티로 돌아가는 중…</p><p><a href="' + url.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + '">← 바로 가기</a></p>';
-    }
+    }, 2000);
     setTimeout(function () {                                                          // 그래도 안 넘어가면 (느린 인터넷 · 서버 깨우는 중) 다시 시도 단추
       if (!box || !doc.body.contains(box)) return;
       var p = doc.createElement('p'), b = doc.createElement('button');
@@ -101,7 +105,15 @@
       b.onclick = function () { location.replace(backUrl()); };
       p.appendChild(b); box.appendChild(p);
     }, 6000);
-    try { location.replace(url); } catch (e) { location.href = url; }
+    try { location.replace(quickUrl()); } catch (e) { location.href = url; }
+  }
+  /** 돌아갈 콘티를 악보 보는 동안 미리 받아 둠 → 닫으면 바로 뜸 (서비스워커가 있을 때만 · 로그인 화면 등으로 넘어간 답은 버림) */
+  function warmBack() {
+    try {
+      if (closed || quickUrl() === backUrl() || !window.caches || !navigator.serviceWorker || !navigator.serviceWorker.controller || navigator.onLine === false) return;
+      var u = new URL(backUrl(), location.href).href;
+      fetch(u, { credentials: 'same-origin' }).then(function (r) { if (r.status === 200 && !r.redirected) return caches.open('ph-pages-v1').then(function (c) { return c.put(u, r); }); }).catch(function () {});
+    } catch (e) { /* 못 받아도 닫을 때 서버에서 */ }
   }
   /* 닫은 뒤 브라우저 기록(bfcache)으로 이 페이지가 다시 보이면 — 빈 화면 대신 콘티로 */
   window.addEventListener('pageshow', function (e) { if (closed || (e.persisted && window.YNPractice && !window.YNPractice.isOpen())) location.replace(backUrl()); });
@@ -120,8 +132,9 @@
     var api = window.YNPractice.open({
       token: B.token, room: B.room, me: B.me, sheets: B.sheets || [], songs: B.songs || [], start: urlStart().id, startPage: urlStart().page,
       canEdit: !B.ro, readOnly: !!B.ro, callServer: callServer, legacySplit: true, sheetFix: B.ro || B.guest ? null : sheetFixApi(), recs: B.recs || [], lineup: B.lineupPos || [], roomLabel: B.roomLabel || '',
-      onClose: leave
+      onClose: leave, holdView: true
     });
+    setTimeout(warmBack, 1500);
     try {                                                                              // 오프라인용 다운로드를 해 둔 기기라면, 빠진 것만 조용히 채움 (6시간에 한 번)
       if (window.YNOff && window.YNOff.dl.enabled() && B.back) {
         var bu = new URL(B.back, location.href);

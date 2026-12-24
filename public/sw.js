@@ -125,6 +125,14 @@ function cacheable(res) {
  *  보관본을 먼저 보여 준 뒤 새 화면이 도착하면 화면에 알려 줌 (public/js/offline.js 가 "새로 보기" 를 띄움) */
 function pageFetch(req) {
   var key = pageKey(req.url);
+  if (/[?&]_live=1(&|$)/.test(req.url)) {                                            // 라이브 악보를 닫고 콘티로 — 받아 둔 콘티를 바로 (data-held 표시 → 화면이 뒤에서 새 내용으로 바꿈)
+    return caches.open(PAGES).then(function (c) { return c.match(key); }).then(function (r) { return r ? r.text() : ''; }).catch(function () { return ''; }).then(function (t) {
+      return /<html/i.test(t) ? new Response(t.replace(/<html/i, '<html data-held="1"'), { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }) : pageNet(req, key);
+    });
+  }
+  return pageNet(req, key);
+}
+function pageNet(req, key) {
   return Promise.all([caches.open(PAGES), saved()]).then(function (x) {
     var cache = x[0], isSaved = x[1].some(function (i) { return (i.pages || []).indexOf(key) >= 0; });
     var hit = function () { return offlineHit(cache, req.url).then(plain).catch(function () { return null; }); };

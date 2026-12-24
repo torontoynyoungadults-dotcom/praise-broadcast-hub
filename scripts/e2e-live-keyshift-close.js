@@ -141,10 +141,10 @@ global.fetch = async (url, opt) => {
   console.log('■ 느린 이동 중에도 안내가 보임');
   await page.goto(URL0);
   await page.waitForFunction(() => window.YNPractice && YNPractice.current() && YNPractice.current().perf().drawn, null, { timeout: 15000 });
-  await page.route(/\/conti\?team=/, async (r) => { await sleep(2500); r.continue(); });
+  await page.route(/\/conti\?team=/, async (r) => { await sleep(4000); r.continue(); });
   const nav2 = page.waitForURL(/\/conti\?/, { timeout: 10000 }).then(() => true, () => false);
-  const fb = await page.evaluate(() => { YNPractice.close(); const b = document.getElementById('lvFallback'); return b && getComputedStyle(b).display !== 'none' && !document.querySelector('.pv') ? b.textContent : null; });
-  ok(fb && /돌아가는 중/.test(fb), '이동을 기다리는 동안 "돌아가는 중…" 안내 · 링크', fb);
+  const fb = await page.evaluate(() => new Promise((done) => { YNPractice.close(); const b = document.getElementById('lvFallback'), vis = () => getComputedStyle(b).display !== 'none', now = !!document.querySelector('.pv') && !vis(); setTimeout(() => done({ now, later: vis() && !document.querySelector('.pv') ? b.textContent : '' }), 2200); }));
+  ok(fb.now, '닫는 순간에는 보던 악보 그대로 (안내가 번쩍이지 않음)', fb); ok(/돌아가는 중/.test(fb.later), '2초 넘게 걸리면 "돌아가는 중…" 안내 · 링크', fb);
   ok(await nav2, '조금 늦어도 결국 콘티로 이동');
 
   ok(errs.filter((m) => !/boom/.test(m)).length === 0, '페이지 오류 없음', errs);

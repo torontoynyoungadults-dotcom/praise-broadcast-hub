@@ -4352,12 +4352,12 @@
           step(function () { wakeCtl && wakeCtl.destroy(); });
           step(function () { Object.keys(S.cache).forEach(function (k) { try { S.cache[k].pdf && S.cache[k].pdf.destroy(); } catch (e) {} }); });
         } finally {
-          try { el.remove(); } catch (e) {}
+          try { if (!opts.holdView) el.remove(); } catch (e) {}                          // holdView — 다음 화면이 뜰 때까지 악보를 그대로 둠 (치우는 것은 onClose 가)
           try { doc.body.classList.remove('pv-lock'); } catch (e) {}
           /* 아이폰 · 아이패드(Safari): 악보를 여는 동안 숨겨 둔(content-visibility) 뒤 화면이 닫은 뒤에도 다시 그려지지 않아 흰 화면만 남는 일이 있어, 한 번 강제로 다시 그림 */
           try { Array.prototype.forEach.call(doc.querySelectorAll('body > .shell, body > footer'), function (n) { n.style.contentVisibility = 'visible'; void n.offsetHeight; }); var unpin = function () { Array.prototype.forEach.call(doc.querySelectorAll('body > .shell, body > footer'), function (n) { n.style.contentVisibility = ''; }); }; if (root.requestAnimationFrame) root.requestAnimationFrame(function () { root.requestAnimationFrame(unpin); }); else setTimeout(unpin, 50); } catch (e) {}
           current = null;
-          try { opts.onClose && opts.onClose(); } catch (e) { if (root.console) root.console.warn('[practice onClose]', e); }
+          try { opts.onClose && opts.onClose(el); } catch (e) { if (root.console) root.console.warn('[practice onClose]', e); }
         }
       }
     };

@@ -65,6 +65,12 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   ok(!/2027년 · 주의 은혜라/.test(h3) && /2026년 · 축복합니다/.test(h3), '넣은 곡은 단추에서 빠짐');
   r = await fetch(BASE + '/conti?team=Kairos&date=2026-12-27'); await r.text();
   ok(JSON.stringify(cl((x) => x['날짜'] === '2026-12-27' && !x['행사ID'])) === '["축복합니다"]', '2026 주일은 2026 곡');
+  // 송구영신에 이미 들어가 있는 폐회송 — 나중에 올린 MP3 도 붙음
+  const cj = require(path.join(ROOT, 'lib/closingHymn')), nye = () => rowsOf('녹음').filter((x) => x['행사ID'] === 'NYE').map((x) => x['링크']);
+  await cj.addAudio(TEAM, [{ 제목: 'x', 링크: 'https://x.test/late27.mp3' }], 2027); await require(path.join(ROOT, 'routes/conti')).backfillClosingAudio(TEAM, 2027);
+  ok(nye().includes('https://x.test/late27.mp3'), '관리에서 MP3를 올리면 송구영신 콘티의 다음 해 폐회송에도', nye());
+  await cj.addAudio(TEAM, [{ 제목: 'y', 링크: 'https://x.test/old26.mp3' }], 2026);
+  const hn = await (await fetch(BASE + '/conti?team=Kairos&event=NYE')).text(); ok(nye().includes('https://x.test/old26.mp3') && (hn.match(/data-yp-mp3=/g) || []).length === 2, '전에 올려 둔 MP3도 콘티를 열면 붙고 ▶ 가 나옴', nye());
   // 예전에 머리말째 복사된 폐회송 악보 — 다음 해 곡으로 머리말 다시
   if (FILES['/sheet/AAAAAAAAAAAA']) {
     rowsOf('찬양콘티').push({ ID: 'C27', 팀ID: 'Kairos', 날짜: '2027-01-10', 행사ID: '', 구분: '폐회송', 순서: 1, 제목: '주의 은혜라', Key: 'D', 송폼: 'V-C' });

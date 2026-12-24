@@ -2,7 +2,7 @@
  * 유튜브 연습 플레이어 (2026-12) — 앱 안에서 영상을 보면서 연습. 콘티 · 연습 · 홈이 같이 씀.
  *   · 곡 줄의 ▶ ([data-cn-playat])            → 그 곡 바로 아래 칸([data-yp-host])에서 그 곡만
  *   · 더 보기의 「유튜브 연습 · 송폼 태그」([data-yp-all]) → 도구 아래 칸에서 콘티 전체를 순서대로 이어서
- *   · 곡 줄의 MP3 ▶ ([data-yp-audio])       → 올려 둔 참고 음원(MP3)을 같은 도구로 (영상 대신 재생 막대 · 키 바꿔 듣기). 여러 개면 목록에서 고름
+ *   · 곡 줄의 ▶ — MP3만 있는 곡 ([data-yp-audio] · 유튜브도 있으면 플레이어 안에서 바꿈 data-yp-mp3)       → 올려 둔 참고 음원(MP3)을 같은 도구로 (영상 대신 재생 막대 · 키 바꿔 듣기). 여러 개면 목록에서 고름
  *   · 도구: 재생 · 10초 앞뒤 · 빠르기(0.5~1.5배, 음높이 그대로) · 송폼 구간 이동 · 구간 반복 · A–B 반복 · 한 곡 반복 · 송폼 태그 달기(팀 공유, public/worship/ytform.js)
  *   · 한 번에 하나만 열림 — 다른 곡을 열면 앞의 것은 닫힘. 화면이 바뀌면 저절로 정리.
  */
@@ -68,6 +68,7 @@
       '<div class="yp-ctl">' + (o.all ? '<button type="button" data-yp="prev" aria-label="이전 곡">' + I.prev + '</button>' : '') +
         '<button type="button" data-yp="back" aria-label="10초 뒤로">' + I.back + '<small>10</small></button><button type="button" class="yp-play" data-yp="play" aria-label="재생">' + I.play + '</button><button type="button" data-yp="fwd" aria-label="10초 앞으로">' + I.fwd + '<small>10</small></button>' +
         (o.all ? '<button type="button" data-yp="next" aria-label="다음 곡">' + I.next + '</button>' : '') + '</div>' +
+      (o.alt ? '<div class="yp-row"><span>듣기</span><div class="yp-seg" role="group" aria-label="듣기"><button type="button" data-yp="' + (mp3 ? 'alt' : '') + '" class="' + (mp3 ? '' : 'on') + '" aria-pressed="' + !mp3 + '">유튜브</button><button type="button" data-yp="' + (mp3 ? '' : 'alt') + '" class="' + (mp3 ? 'on' : '') + '" aria-pressed="' + mp3 + '">MP3</button></div></div>' : '') +
       '<div class="yp-row"><span>빠르기</span><div class="yp-seg" role="group" aria-label="빠르기">' + RATES.map(function (r) { return '<button type="button" data-yp-rate="' + r + '">' + (r === 1 ? '원래' : r + '배') + '</button>'; }).join('') + '</div></div>' +
       '<div class="yp-row"><span>반복</span><div class="yp-seg" role="group" aria-label="반복"><button type="button" data-yp="a">A 여기부터</button><button type="button" data-yp="b">B 여기까지</button><button type="button" data-yp="one" aria-pressed="false">한 곡 반복</button></div></div>' +
       '<p class="yp-ab" data-yp-ab hidden></p>' +
@@ -148,6 +149,7 @@
       if (b.hasAttribute('data-yp-rate')) { rate = +b.getAttribute('data-yp-rate'); P('setPlaybackRate', rate); return paint(); }
       var a = b.getAttribute('data-yp'), t = now(); if (!a) return;
       if (a === 'close') { var back = btn; kill(); if (back && document.contains(back)) back.focus(); return; }
+      if (a === 'alt') { var o2 = o.alt; o2.alt = o; kill(); return start(host, o2, btn); }
       if (a === 'ks') return P('pauseVideo');                                 // 키 바꿔 듣기 창은 recplayer.js 가 엶
       if (a === 'play') { if (playing()) P('pauseVideo'); else P('playVideo'); setTimeout(paintPlay, 150); }
       else if (a === 'back' && t != null) seek(t - 10); else if (a === 'fwd' && t != null) seek(t + 10);
@@ -169,7 +171,7 @@
     var t = e.target.closest ? e.target : null, b; if (!t) return;
     if ((b = t.closest('[data-yp-audio]'))) {
       e.preventDefault(); var sg = b.closest('[data-song]'), ah = sg && sg.querySelector('[data-yp-host]'), list = [];
-      try { list = JSON.parse(b.getAttribute('data-yp-audio') || '[]'); } catch (x) {}
+      try { list = JSON.parse(b.getAttribute('data-yp-mp3') || '[]'); } catch (x) {}
       if (!ah || !list.length) return; if (open && open.btn === b) return stop();
       start(ah, { items: list, at: 0, mp3: true }, b); return;
     }
@@ -179,7 +181,8 @@
       try { it = JSON.parse(b.getAttribute('data-yp-item') || 'null'); } catch (x) {}
       if (!host || !it) { window.open('https://youtu.be/' + encodeURIComponent(b.getAttribute('data-cn-playat')), '_blank', 'noopener'); return; }     // 방송팀 보기 전용 화면
       if (open && open.btn === b) return stop();
-      start(host, { items: [it], at: 0, team: b.getAttribute('data-team') || '' }, b); return;
+      var m3 = null; try { m3 = JSON.parse(b.getAttribute('data-yp-mp3') || 'null'); } catch (x) {}
+      start(host, { items: [it], at: 0, team: b.getAttribute('data-team') || '', alt: m3 && m3.length ? { items: m3, at: 0, mp3: true } : null }, b); return;
     }
     if ((b = t.closest('[data-yp-all]'))) {
       e.preventDefault(); var card = b.closest('.c2-top'), h = card && card.querySelector('[data-yp-host]'), items = [];
