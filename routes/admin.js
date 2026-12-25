@@ -249,7 +249,7 @@ router.get('/admin', requireMember, async (req, res) => {
         <form method="post" action="/admin/media-mail/now" onsubmit="return confirm('미디어팀(${esc(maddr)})에 ${esc(short)} 콘티와 악보 PDF를 지금 보낼까요?\\n이미 보낸 뒤 바뀐 곳이 있으면 [변경] 메일로 가요.')">${teamPick}<button class="ph-btn pri" type="submit">지금 보내기</button></form>` : ''}
       </div>
       <div class="mm14-h mm14-sun"><div class="ph-li-main"><div class="ph-li-title">토요일 아침 9시 · 미디어팀 주일 안내 ${mon && msun ? '<span class="rg-st on">켜짐</span>' : '<span class="rg-st off">꺼짐</span>'}</div>
-          <div class="ph-li-sub">찬양팀에 주일 안내가 나갈 때 미디어팀에도 보내요 · 먼저 보낸 메일 뒤에 바뀐 곡 · 순서 · Key · BPM · 송폼 · 악보를 표시하고 새 PDF를 붙여요${mon ? '' : ' · 위의 미디어팀 메일이 꺼져 있으면 같이 쉬어요'}</div></div>
+          <div class="ph-li-sub">켜면 찬양팀에 주일 안내가 나갈 때 미디어팀에도 보내요 (꺼 두어도 오후 6시 [변경] 메일은 가요) · 먼저 보낸 메일 뒤에 바뀐 곡 · 순서 · Key · BPM · 송폼 · 악보를 표시하고 새 PDF를 붙여요${mon ? '' : ' · 위의 미디어팀 메일이 꺼져 있으면 같이 쉬어요'}</div></div>
         <form method="post" action="/admin/media-mail/sunday"><input type="hidden" name="to" value="${msun ? '0' : '1'}"><button class="ph-btn${msun ? '' : ' pri'}" type="submit">${msun ? '끄기' : '켜기'}</button></form></div>
       <div class="mm14-b"><form method="get" action="/admin/media-mail/preview" target="_blank"><input type="hidden" name="kind" value="sun">${teamPick}<button class="ph-btn" type="submit">미리보기</button></form></div>
     </div>`);
