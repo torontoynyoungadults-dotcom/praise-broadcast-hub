@@ -1907,22 +1907,15 @@ router.get('/conti/package/warm', requireTeam, async (req, res) => {
 
 /**
  * 화면 밖에서(자동 메일 등) 그 예배의 악보 PDF 패키지를 만듦 — 콘티 화면의 「PDF 악보」와 같은 것 (팀 필기 포함).
- * 같은 예배를 10분 안에 또 부르면 만든 것을 다시 씀 (팀원 메일 여러 통 · 미디어팀 메일이 한 번만 만들게).
+ * 바뀐 것이 없으면 makePackage 가 만들어 둔 것을 다시 씀 (팀원 메일 여러 통도 한 번만 만듦) · 바뀌었으면 늘 새것.
  * @returns {Promise<{pdf:Buffer, name:string, sig:string, pages:number}>}
  */
-const _pkgCache = new Map();
 function buildPackageFor(app, team, scope) {
-  const k = [team, scope.event || '', scope.date || ''].join('|');
-  const hit = _pkgCache.get(k);
-  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.p;
   const fake = { ctx: { current: team }, query: { date: scope.date || '', event: scope.event || '' }, body: {}, app: app || { get: () => null } };
-  const p = makePackage(fake, () => {}).then(async (r) => {
-    let pages = 0; try { pages = (await require('pdf-lib').PDFDocument.load(r.pdf)).getPageCount(); } catch (e) { /* 쪽수 모름 */ }
-    return Object.assign(r, { pages });
+  return makePackage(fake, () => {}).then(async (r) => {
+    if (!r.pages) { r.pages = 0; try { r.pages = (await require('pdf-lib').PDFDocument.load(r.pdf)).getPageCount(); } catch (e) { /* 쪽수 모름 */ } }
+    return r;
   });
-  _pkgCache.set(k, { at: Date.now(), p });
-  p.catch(() => _pkgCache.delete(k));
-  return p;
 }
 
 /** 콘티 화면의 「미디어팀에 메일 보내기」 — 받는 주소 · 마지막으로 보낸 때 (손님 · 특별예배는 null) */
@@ -1943,13 +1936,7 @@ router.post('/conti/media-mail', requireTeam, async (req, res) => {
   if (!req.ctx.teams.includes(team) || guestAccess.isGuest(req.ctx.member)) return spa.redirect(req, res, back);
   const me = req.ctx.member, by = whoName(req);
   // PDF 를 만들고 보내는 데 30초~1분 — 화면은 바로 돌아가고, 끝나면 누른 사람에게 알림
-  require('../lib/mediaMail').sendNow(team, date, by + ' (콘티 화면)').then((r) => {
-    const title = r.sent ? `미디어팀에 ${r.changed ? '[변경] ' : ''}메일을 보냈어요` : '미디어팀 메일을 못 보냈어요';
-    return notify.send(team, { kind: '직접', title, body: r.sent ? `${week.shortKo(date, true)} 콘티 · 악보 PDF ${r.pages}쪽 → ${r.to}` : (r.why || ''), url: back, by: '자동', to: [String(me['이메일'] || '').toLowerCase()] });
-  }).catch((e) => {
-    console.error('[미디어팀 메일 (버튼) 실패]', e && e.message);
-    notify.send(team, { kind: '직접', title: '미디어팀 메일을 못 보냈어요', body: String(e && e.message || ''), url: back, by: '자동', to: [String(me['이메일'] || '').toLowerCase()] }).catch(() => {});
-  });
+  require('../lib/mediaMail').sendAndTell(team, date, by + ' (콘티 화면)', me['이메일'], back);
   spa.redirect(req, res, back + '&msg=' + encodeURIComponent('미디어팀에 보내는 중이에요 — 악보 PDF를 만드느라 1분쯤 걸려요. 다 보내면 알림이 와요.'));
 });
 

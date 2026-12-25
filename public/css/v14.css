@@ -467,3 +467,11 @@ html body .pkp-back .pkp-box .ph-btn.ph-btn.pri { background: #C6A664 !important
 /* 참고 음원 탭 — 듣는 화면이라 유튜브 영상은 작게 (유튜브 규칙상 영상을 아예 숨길 수는 없음) */
 .ls14-ref .yp-video { width: 100%; max-width: 356px; margin: 0 auto; } .ls14-ref .ls13-hint { margin: 12px 0 0; } .yp-ext[hidden] { display: none !important; }
 .ls14-ref .h14-songs { background: #fff; padding: 0 14px; } html body .ls14-ref .h14-songs + .v13-sechead, .ls14-ref .ls13-hint + .v13-sechead { margin-top: 26px; } .ls14-ref .c2-t { cursor: pointer; }
+
+/* ---------- 관리 · 미디어팀 메일 ---------- */
+html body .mm14 { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+.mm14-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; } .mm14-h > form { flex: none; } .mm14-last { margin: 0; font-size: 14px; line-height: 1.6; color: #4C5650; } .mm14-last b { color: #17201C; font-weight: 600; }
+.mm14-f { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0; } .mm14-f label { flex: 1 1 108px; min-width: 0; display: grid; gap: 4px; font-size: 13px; color: #5C6660; } .mm14-f label:has(input) { flex-basis: 200px; }
+html body .mm14-f select, html body .mm14-f input { box-sizing: border-box; width: 100%; min-height: 46px; margin: 0; font-size: 16px; } html body .mm14-f .ph-btn { min-height: 46px; flex: none; }
+.mm14-b { display: flex; flex-wrap: wrap; gap: 8px; } .mm14-b form { display: flex; gap: 8px; margin: 0; flex: 1 1 auto; } .mm14-b .ph-btn { flex: 1; min-height: 46px; } .mm14-sun { padding-top: 16px; border-top: 1px solid #E4E3DF; }
+@media (min-width: 700px) { .mm14-b form { flex: 0 0 auto; } .mm14-b .ph-btn { min-width: 130px; } .mm14-f { max-width: 560px; } }

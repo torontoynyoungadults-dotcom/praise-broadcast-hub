@@ -226,20 +226,32 @@ router.get('/admin', requireMember, async (req, res) => {
       </details>
     </div>`);
   }
-  // 미디어팀 메일 — 금요일 오후 1시 (콘티가 다 올라온 뒤) · 토요일 오후 6시 바뀐 곳
+  // 미디어팀 메일 — 정한 요일 · 시각 (콘티가 다 올라온 뒤) · 토요일 아침 9시 주일 안내 · 토요일 오후 6시 바뀐 곳
   try {
     const mm = require('../lib/mediaMail');
-    const [mon, maddr] = await Promise.all([mm.enabled().catch(() => true), mm.address().catch(() => mm.DEF_ADDR)]);
-    remRows.push(`<div class="ph-list-item" style="flex-direction:column;align-items:stretch;gap:8px;">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <div class="ph-li-main"><div class="ph-li-title">금요일 오후 1시 · 미디어팀 메일 ${mon ? '<span class="rg-st on">켜짐</span>' : '<span class="rg-st off">꺼짐</span>'}</div>
-          <div class="ph-li-sub">${esc(maddr)} 으로 이번 주일 콘티 + 악보 PDF · 콘티가 다 안 올라왔으면 다 올라오고 1시간 뒤 · 토요일 오후 6시에 바뀐 곳이 있으면 [변경] 메일 한 번 더 · 콘티 화면 「더 보기」에서 바로 보낼 수도 있어요</div></div>
-        <form method="post" action="/admin/media-mail/toggle"><input type="hidden" name="to" value="${mon ? '0' : '1'}"><button class="ph-btn${mon ? '' : ' pri'}" type="submit">${mon ? '끄기' : '켜기'}</button></form>
+    const [mon, maddr, mw, msun] = await Promise.all([mm.enabled().catch(() => true), mm.address().catch(() => mm.DEF_ADDR), mm.when(), mm.sunEnabled()]);
+    const nextSun = mm.nextSunday(), lasts = await Promise.all(activeTeams.map((t) => mm.lastSent(t['팀명'], nextSun).catch(() => null)));
+    const atKo = (iso) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'America/Toronto', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+    const teamPick = activeTeams.length > 1 ? `<select name="team" aria-label="팀">${activeTeams.map((t) => `<option>${esc(t['팀명'])}</option>`).join('')}</select>` : `<input type="hidden" name="team" value="${esc((activeTeams[0] || {})['팀명'] || '')}">`;
+    const mins = Array.from({ length: 33 }, (_, i) => 7 * 60 + i * 30); if (!mins.includes(mw.min)) mins.push(mw.min); mins.sort((a, b) => a - b);
+    const hm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`, short = `${Number(nextSun.slice(5, 7))}/${Number(nextSun.slice(8, 10))} 주일`;
+    remRows.push(`<div class="ph-list-item mm14" id="media-mail">
+      <div class="mm14-h"><div class="ph-li-main"><div class="ph-li-title">${esc(mm.whenWord(mw))} · 미디어팀 메일 ${mon ? '<span class="rg-st on">켜짐</span>' : '<span class="rg-st off">꺼짐</span>'}</div>
+          <div class="ph-li-sub">${esc(maddr)} 으로 이번 주일 콘티 + 악보 PDF · 콘티가 다 안 올라왔으면 다 올라오고 1시간 뒤 · 그 뒤 바뀐 곳이 있으면 토요일 오후 6시에 [변경] 메일</div></div>
+        <form method="post" action="/admin/media-mail/toggle"><input type="hidden" name="to" value="${mon ? '0' : '1'}"><button class="ph-btn${mon ? '' : ' pri'}" type="submit">${mon ? '끄기' : '켜기'}</button></form></div>
+      <p class="mm14-last">${activeTeams.map((t, i) => `${activeTeams.length > 1 ? esc(t['팀명']) + ' · ' : ''}${esc(short)} 메일 — ${lasts[i] && lasts[i].at ? `<b>${esc(atKo(lasts[i].at))}에 보냈어요</b>` : '아직 안 보냈어요'}`).join('<br>')}</p>
+      <form method="post" action="/admin/media-mail/when" class="mm14-f"><label>요일<select name="dow">${[1, 2, 3, 4, 5, 6].map((d) => `<option value="${d}"${d === mw.dow ? ' selected' : ''}>${'일월화수목금토'[d]}요일</option>`).join('')}</select></label>
+        <label>시간<select name="time">${mins.map((n) => `<option value="${hm(n)}"${n === mw.min ? ' selected' : ''}>${esc(mm.timeWord(n))}</option>`).join('')}</select></label><button class="ph-btn" type="submit">시간 저장</button></form>
+      <form method="post" action="/admin/media-mail/address" class="mm14-f"><label>받는 주소<input type="email" name="addr" value="${esc(maddr)}"></label><button class="ph-btn" type="submit">주소 저장</button></form>
+      <div class="mm14-b">
+        <form method="get" action="/admin/media-mail/preview" target="_blank">${teamPick}<button class="ph-btn" type="submit">미리보기</button></form>
+        ${mailer.configured() ? `<form method="post" action="/admin/media-mail/test">${teamPick}<button class="ph-btn" type="submit">나에게 시험 메일</button></form>
+        <form method="post" action="/admin/media-mail/now" onsubmit="return confirm('미디어팀(${esc(maddr)})에 ${esc(short)} 콘티와 악보 PDF를 지금 보낼까요?\\n이미 보낸 뒤 바뀐 곳이 있으면 [변경] 메일로 가요.')">${teamPick}<button class="ph-btn pri" type="submit">지금 보내기</button></form>` : ''}
       </div>
-      <form method="post" action="/admin/media-mail/address" class="ph-inlineform" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <input type="email" name="addr" value="${esc(maddr)}" aria-label="미디어팀 메일 주소" style="min-width:240px;">
-        <button class="ph-btn" type="submit">주소 저장</button>
-      </form>
+      <div class="mm14-h mm14-sun"><div class="ph-li-main"><div class="ph-li-title">토요일 아침 9시 · 미디어팀 주일 안내 ${mon && msun ? '<span class="rg-st on">켜짐</span>' : '<span class="rg-st off">꺼짐</span>'}</div>
+          <div class="ph-li-sub">찬양팀에 주일 안내가 나갈 때 미디어팀에도 보내요 · 먼저 보낸 메일 뒤에 바뀐 곡 · 순서 · Key · BPM · 송폼 · 악보를 표시하고 새 PDF를 붙여요${mon ? '' : ' · 위의 미디어팀 메일이 꺼져 있으면 같이 쉬어요'}</div></div>
+        <form method="post" action="/admin/media-mail/sunday"><input type="hidden" name="to" value="${msun ? '0' : '1'}"><button class="ph-btn${msun ? '' : ' pri'}" type="submit">${msun ? '끄기' : '켜기'}</button></form></div>
+      <div class="mm14-b"><form method="get" action="/admin/media-mail/preview" target="_blank"><input type="hidden" name="kind" value="sun">${teamPick}<button class="ph-btn" type="submit">미리보기</button></form></div>
     </div>`);
   } catch (e) { console.error('[미디어팀 메일 설정 화면]', e && e.message); }
   // 보낸 기록 — 팀별 최근 안내 (자동 · 지금 보내기 · 콘티 올라옴 · 시험)
@@ -406,8 +418,47 @@ router.post('/admin/practice-mail/now', requireAdmin, async (req, res) => {
   spa.redirect(req, res, '/admin?rm=' + encodeURIComponent(msg) + '#practice-mail');
 });
 router.post('/admin/media-mail/toggle', requireAdmin, async (req, res) => {
-  try { await reminder.setSetting('미디어메일', String((req.body || {}).to) === '1' ? '켜짐' : '꺼짐', '미디어팀 메일 (금요일 오후 1시 · 콘티 + 악보 PDF) — 관리에서 켜고 끔'); } catch (e) { console.error('[미디어팀 메일 켜기/끄기 실패]', e.message); }
+  try { await reminder.setSetting('미디어메일', String((req.body || {}).to) === '1' ? '켜짐' : '꺼짐', '미디어팀 메일 (콘티 + 악보 PDF) — 관리에서 켜고 끔'); } catch (e) { console.error('[미디어팀 메일 켜기/끄기 실패]', e.message); }
   spa.redirect(req, res, '/admin#practice-mail');
+});
+const mmBack = (req, res, msg) => spa.redirect(req, res, '/admin' + (msg ? '?rm=' + encodeURIComponent(msg) : '') + '#practice-mail');
+router.post('/admin/media-mail/when', requireAdmin, async (req, res) => {
+  const b = req.body || {}, mm = require('../lib/mediaMail'); let msg = '요일과 시간을 다시 골라 주세요.';
+  try { const w = await mm.setWhen(`${b.dow}-${b.time}`); if (w) msg = `미디어팀 메일을 이제 매주 ${mm.whenWord(w)}에 보내요. 이번 주일 것을 이미 보냈으면 다음 주부터예요.`; } catch (e) { msg = '저장 실패: ' + e.message; }
+  mmBack(req, res, msg);
+});
+router.post('/admin/media-mail/sunday', requireAdmin, async (req, res) => {
+  try { await reminder.setSetting(require('../lib/mediaMail').SUN_KEY, String((req.body || {}).to) === '1' ? '켜짐' : '꺼짐', '토요일 아침 9시 주일 안내를 미디어팀에도 — 관리에서 켜고 끔'); } catch (e) { console.error('[미디어팀 주일 안내 켜기/끄기 실패]', e.message); }
+  mmBack(req, res, '');
+});
+router.get('/admin/media-mail/preview', requireAdmin, async (req, res) => {
+  const say = (t) => res.type('html').send(`<meta name="viewport" content="width=device-width"><p style="font:16px/1.6 -apple-system,sans-serif;padding:24px">${esc(t)}</p>`);
+  try {
+    const r = await require('../lib/mediaMail').preview(myTeam(req), req.query.kind === 'sun' ? 'sun' : '');
+    if (r.why) return say(`${r.why} — 콘티가 올라오면 미리 볼 수 있어요.`);
+    const wait = r.state && !r.state.ready ? `<br><span style="color:#D6B97F">아직 자동으로는 안 나가요 — 콘티 준비 중${(r.state.missing || []).length ? ' (악보 없음: ' + esc(r.state.missing.join(', ')) + ')' : ''}</span>` : '';
+    const bar = `<div style="font:14px/1.6 -apple-system,sans-serif;background:#122722;color:#F5F0E4;padding:12px 16px;"><b>메일 미리보기</b> · 받는 사람 ${esc(r.to)}<br>제목: ${esc(r.m.subject)}<br>첨부: ${esc(r.pkg.name)}.pdf (${r.pkg.pages}페이지)${wait}</div>`;
+    res.set('Cache-Control', 'no-store').type('html').send(r.m.html.replace(/<body([^>]*)>/, '<body$1>' + bar));
+  } catch (e) { console.error('[미디어팀 메일 미리보기 실패]', e && e.message); say('미리보기를 만들지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+});
+router.post('/admin/media-mail/test', requireAdmin, async (req, res) => {
+  const team = myTeam(req); let msg;
+  try {
+    const r = await require('../lib/mediaMail').preview(team, ''), to = String(req.member['이메일'] || '');
+    if (r.why) msg = r.why;
+    else {
+      await mailer.send({ to, subject: '[시험] ' + r.m.subject, html: r.m.html, text: r.m.text, fromName: r.m.fromName, attachments: [{ filename: r.pkg.name + '.pdf', content: r.pkg.pdf }] });
+      msg = `${to} 로 미디어팀 메일을 시험으로 보냈어요. 미디어팀에는 안 갔어요.`;
+      await reminder.logSend(team, { kind: 'test', by: '시험 · ' + String(req.member['이름'] || ''), subject: '[시험] ' + r.m.subject, via: 'mail', pushed: 0, mailed: 1, failed: 0, to: [{ n: String(req.member['이름'] || to), p: 0, m: 1 }] });
+    }
+  } catch (e) { msg = '시험 메일 실패: ' + (e && e.message); }
+  mmBack(req, res, msg);
+});
+router.post('/admin/media-mail/now', requireAdmin, async (req, res) => {
+  const mm = require('../lib/mediaMail'), team = myTeam(req);
+  if (!(await sheetsDb.findOne('찬양팀', '팀명', team))) return mmBack(req, res, '팀을 찾지 못했어요.');
+  mm.sendAndTell(team, mm.nextSunday(), String(req.member['이름'] || '') + ' (관리 · 지금 보내기)', req.member['이메일'], '/admin#practice-mail');
+  mmBack(req, res, '미디어팀에 보내는 중이에요 — 길면 1분쯤 걸려요. 다 보내면 알림이 오고 아래 「보낸 기록」에 남아요.');
 });
 router.post('/admin/media-mail/address', requireAdmin, async (req, res) => {
   const a = String((req.body || {}).addr || '').trim();
