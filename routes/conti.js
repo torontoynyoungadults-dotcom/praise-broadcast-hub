@@ -403,6 +403,17 @@ async function removeAutoClosing(team, scope, row) {
   const cur = (await sheetsDb.readAll('찬양콘티', { fresh: true })).find((r) => String(r['ID']) === String(row['ID']) && r['팀ID'] === team);
   if (cur) await sheetsDb.deleteRow('찬양콘티', cur.__row);
 }
+/** 새벽기도(특별새벽기도 · 새벽예배 · 특새) — 이름으로 알아봄. 주일처럼 그 날짜가 있는 해의 폐회송이 기본 (오늘 이후 것만) */
+const isDawn = (eventRow) => /새벽|특새/.test(String((eventRow && eventRow['이름']) || ''));
+/** 행사 콘티에서 폐회송을 일부러 뺐으면 다시 저절로 넣지 않음 */
+const noClosingKey = (team, scope) => `폐회송뺌:${team}:ev-${scope.event}`;
+async function closingRemoved(team, scope) { const k = noClosingKey(team, scope); return (await sheetsDb.readAll('설정')).some((r) => r['키'] === k); }
+async function markClosingRemoved(team, scope, on) {
+  const k = noClosingKey(team, scope), row = (await sheetsDb.readAll('설정', { fresh: true })).find((r) => r['키'] === k);
+  if (on && !row) await sheetsDb.appendRow('설정', { '키': k, '값': '1', '설명': '이 예배에서는 폐회송을 직접 뺌 — 자동으로 다시 넣지 않음' });
+  if (!on && row) await sheetsDb.deleteRow('설정', row.__row);
+}
+
 /** 송구영신(12/31) — 그 해와 다음 해 폐회송을 둘 다 */
 const isNewYearEve = (scope, eventRow) => /-12-31$/.test(String(scope.date || '')) || /송구영신/.test(String((eventRow && eventRow['이름']) || ''));
 
@@ -410,6 +421,7 @@ const isNewYearEve = (scope, eventRow) => /-12-31$/.test(String(scope.date || ''
  *  · 주일: 그 해 폐회송 한 곡. 해마다 다름 (2027년을 안 정했으면 2026년 곡).
  *    오늘 이후 주일에 앞 해 곡이 자동으로 들어가 있는데 그 해 곡을 새로 정했으면 → 새 곡으로 바꿔 넣음 (그 주에서 직접 고친 곡은 그대로)
  *  · 송구영신(12/31 행사): 그 해와 다음 해 폐회송을 둘 다 (2026 · 2027)
+ *  · 새벽기도(행사): 그 날짜가 있는 해의 폐회송 한 곡
  *  · 그 밖의 주일 외 찬양(행사): 자동으로 넣지 않음 — 콘티 화면에서 이미 있는 폐회송 중에 골라 넣음 (closingPickerHtml) */
 async function ensureClosingHymn(team, scope, eventRow) {
   try {
@@ -420,7 +432,16 @@ async function ensureClosingHymn(team, scope, eventRow) {
     }
     if (mine.length) { await fixClosingSheetHeaders(team, scope, mine); await healClosingAudio(team, scope, mine); }
     if (scope.event) {
-      if (mine.length || !isNewYearEve(scope, eventRow)) return;
+      const nye = isNewYearEve(scope, eventRow), dawn = !nye && isDawn(eventRow) && String(scope.date || '') >= week.todayStr();
+      if (dawn && mine.length === 1) {                            // 새해 곡을 나중에 정했으면 새 곡으로 — 직접 골라 넣은 곡은 그대로
+        const d = await closingHymn.get(team, scope.date);
+        if (!d || mine[0]['제목'] === d['제목'] || (await sheetsDb.readAll('콘티변경기록')).some((x) => x['팀ID'] === team && String(x['곡ID']) === String(mine[0]['ID']))) return;
+        const olds = []; for (const y of await closingHymn.yearsSet(team)) { const o = await closingHymn.get(team, y); if (o) olds.push(o['제목']); }
+        if (olds.includes(mine[0]['제목'])) { await removeAutoClosing(team, scope, mine[0]); await insertClosing(team, scope, scope.date, 1); }
+        return;
+      }
+      if (mine.length || !(nye || dawn) || await closingRemoved(team, scope)) return;
+      if (dawn) { if (await closingHymn.get(team, scope.date)) await insertClosing(team, scope, scope.date, 1); return; }
       const y = closingHymn.yearOf(scope.date);
       const a = await closingHymn.get(team, y), b = await closingHymn.get(team, y + 1);
       if (a) await insertClosing(team, scope, y, 1);
@@ -463,6 +484,7 @@ router.post('/conti/closing/add', requireTeam, async (req, res) => {
       const rows = (await sheetsDb.readAll('찬양콘티', { fresh: true })).filter((r) => r['팀ID'] === team && inScope(r, scope) && r['구분'] === '폐회송');
       if (def && !rows.some((r) => r['제목'] === def['제목'])) {
         const sid = await insertClosing(team, scope, y, rows.length + 1);
+        if (sid && scope.event) await markClosingRemoved(team, scope, false);
         if (sid) { contiLog.log(contiLog.addEntry(team, whoName(req), scope, Object.assign({ 'ID': sid, '구분': '폐회송' }, def))).catch(() => {}); liveNotify(team, scope, 'saveWorshipSongs'); sheetHeaders.queue(team, scope, liveNotify); }
       }
     } catch (e) { console.error('[파송찬양 골라 넣기 실패]', e.message); }
@@ -2336,6 +2358,7 @@ router.post('/conti/songs/delete', requireTeam, async (req, res) => {
     try {
       const gone = (await sheetsDb.readAll('찬양콘티', { fresh: true })).find((r) => r.__row === row);
       await sheetsDb.deleteRow('찬양콘티', row);
+      if (gone && gone['행사ID'] && gone['구분'] === '폐회송') await markClosingRemoved(gone['팀ID'], { event: String(gone['행사ID']) }, true);
       if (gone && gone['팀ID'] === String(b.team || '').trim() && gone['구분'] !== '폐회송') await contiLog.log(contiLog.removeEntry(gone['팀ID'], whoName(req), { event: String(gone['행사ID'] || ''), date: String(gone['날짜'] || '') }, gone));
     } catch (e) { console.error('[콘티 삭제 실패]', e.message); }
   }

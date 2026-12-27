@@ -16,7 +16,7 @@ const TABS = { '회원': [{ ID: 'm1', 이메일: 'lead@test', 이름: '김리더
   '찬양콘티': [{ ID: 'OLD', 팀ID: 'Kairos', 날짜: '2027-01-03', 행사ID: '', 구분: '폐회송', 순서: 1, 제목: '축복합니다' }],
   '악보저장소': [{ ID: 'FO', 팀ID: 'Kairos', 날짜: '2027-01-03', 행사ID: '', 곡ID: 'OLD', 제목: 'a', 파일링크: '/sheet/AAAAAAAAAAAA', 올린사람: '관리(폐회송 기본 악보)' }],
   '녹음': [],
-  '특별예배': [{ ID: 'NYE', 팀ID: TEAM, 이름: '송구영신예배', 날짜: '2026-12-31' }, { ID: 'EV2', 팀ID: TEAM, 이름: '신년 특새', 날짜: '2027-01-05' }] };
+  '특별예배': [{ ID: 'NYE', 팀ID: TEAM, 이름: '송구영신예배', 날짜: '2026-12-31' }, { ID: 'EV2', 팀ID: TEAM, 이름: '신년 부흥회', 날짜: '2027-01-05' }, ...[['DW1', '특별새벽기도회 첫째 날', '2027-01-06'], ['DW2', '새벽기도', '2026-12-30'], ['DW3', '신년 특새', '2027-01-07'], ['DW4', '새벽기도', '2026-01-07'], ['DW5', '새벽기도', '2028-01-05']].map(([ID, 이름, 날짜]) => ({ ID, 팀ID: TEAM, 이름, 날짜 }))] };
 const rowsOf = (tab) => (TABS[tab] = TABS[tab] || []);
 const sheetsDbPath = require.resolve(path.join(ROOT, 'lib/sheetsDb'));
 require.cache[sheetsDbPath] = { id: sheetsDbPath, filename: sheetsDbPath, loaded: true, exports: new Proxy({
@@ -74,6 +74,13 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   await cj.addAudio(TEAM, [{ 제목: '새해 노래 (Inst.)', 링크: 'https://x.test/inst27.mp3' }], 2027); await require(path.join(ROOT, 'routes/conti')).backfillClosingAudio(TEAM, 2027);
   const ir = () => rowsOf('녹음').filter((x) => x['링크'] === 'https://x.test/inst27.mp3'); ok(ir().length && ir().every((x) => / · Inst$/.test(x['제목'])), 'Inst 파일은 이름이 「곡 · Inst」', ir().map((x) => x['제목']));
   ir().forEach((x) => { x['제목'] = x['제목'].replace(' · Inst', ''); }); await fetch(BASE + '/conti?team=Kairos&event=NYE'); ok(ir().every((x) => / · Inst$/.test(x['제목'])), '예전에 같은 이름으로 붙은 것도 열면 구분됨', ir().map((x) => x['제목']));
+  // 새벽기도 — 그 해 폐회송이 기본 (지난 예배에는 안 넣음)
+  const go = (e) => fetch(BASE + '/conti?team=Kairos&event=' + e).then((x) => x.text()), of = (e) => cl((x) => x['행사ID'] === e).join(), body = (u, o) => fetch(BASE + u, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(Object.assign({ team: TEAM }, o)) });
+  const fut = (d) => d >= require(path.join(ROOT, 'lib/weekUtil')).todayStr(); for (const e of ['DW1', 'DW2', 'DW3', 'DW4', 'DW5']) await go(e);
+  if (fut('2026-12-30')) ok(of('DW2') === '축복합니다', '2026년 새벽기도 → 2026년 폐회송', of('DW2')); if (fut('2027-01-06')) ok(of('DW1') === '주의 은혜라' && of('DW3') === '주의 은혜라', '2027년 새벽기도 · 특새 → 2027년 폐회송', [of('DW1'), of('DW3')]); ok(of('DW4') === '', '지난 새벽기도는 안 건드림');
+  ok(of('DW5') === '주의 은혜라' && rowsOf('녹음').some((f) => f['행사ID'] === 'DW5'), '2028년은 안 정했으니 앞 해 곡 · MP3도 같이', of('DW5')); await cj.save(TEAM, { 제목: '새 폐회송' }, 2028); await go('DW5'); ok(of('DW5') === '새 폐회송', '2028년 곡을 정하면 새 곡으로', of('DW5'));
+  const rowNo = () => rowsOf('찬양콘티').findIndex((x) => x['행사ID'] === 'DW5' && x['구분'] === '폐회송') + 2; await body('/conti/songs/delete', { __row: rowNo(), event: 'DW5', date: '2028-01-05' }); await go('DW5'); ok(of('DW5') === '', '직접 빼면 다시 안 생김', of('DW5'));
+  await body('/conti/closing/add', { event: 'DW5', date: '2028-01-05', year: 2026 }); await go('DW5'); await go('DW5'); ok(of('DW5') === '축복합니다', '다른 해 곡을 직접 골라 넣으면 그대로', of('DW5'));
   // 예전에 머리말째 복사된 폐회송 악보 — 다음 해 곡으로 머리말 다시
   if (FILES['/sheet/AAAAAAAAAAAA']) {
     rowsOf('찬양콘티').push({ ID: 'C27', 팀ID: 'Kairos', 날짜: '2027-01-10', 행사ID: '', 구분: '폐회송', 순서: 1, 제목: '주의 은혜라', Key: 'D', 송폼: 'V-C' });
