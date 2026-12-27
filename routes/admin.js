@@ -9,6 +9,9 @@ const pageShell = require('../lib/pageShell');
 const spa = require('../lib/spa');
 const timeSettings = require('../lib/timeSettings');
 const closingHymn = require('../lib/closingHymn');
+const insSheets = require('../lib/insSheets');
+/** 폐회송 악보 — 누구에게 보일지 (아무것도 안 고르면 모두) */
+const insPick = (cur) => `<fieldset class="ch-ins"><legend>누가 볼 악보인가요?</legend><div>${insSheets.INS.map((x) => `<label><input type="checkbox" name="악기" value="${x}"${insSheets.clean(cur).split(',').includes(x) ? ' checked' : ''}><span>${x}</span></label>`).join('')}</div><p>아무것도 안 고르면 모두가 보는 기본 악보예요. 악기를 고르면 그 악기만 기본 악보와 함께 봐요.</p></fieldset>`;
 const guestLink = require('../lib/guestLink');
 const upload = require('../lib/upload');
 const week = require('../lib/weekUtil');                 // 폐회송 MP3 — 오늘 이후 주일
@@ -117,7 +120,8 @@ router.get('/admin', requireMember, async (req, res) => {
       const audioFb = !own && !audio.length && ry ? await closingHymn.getAudio(team, y) : [];
       const diffs = own ? await require('./conti').closingDiffs(team, y).catch(() => []) : [];
       const yH = `<input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="year" value="${y}">`;
-      const sheetList = sheets.map((f, idx) => `<span class="ph-songsheet"><a class="ph-li-link" href="${esc(f['링크'])}" target="_blank" rel="noopener">${ui.icon('page')} ${esc(f['제목'] || '악보')}</a>
+      const sheetList = sheets.map((f, idx) => `<span class="ph-songsheet"><a class="ph-li-link" href="${esc(f['링크'])}" target="_blank" rel="noopener">${ui.icon('page')} ${esc(f['제목'] || '악보')}</a> <span class="ch-who${f['악기'] ? ' on' : ''}">${esc(insSheets.label(f['악기']) || '모두')}</span>
+      <details class="ch-insed"><summary>볼 사람 바꾸기</summary><form method="post" action="/admin/closing-hymn/sheet/ins">${yH}<input type="hidden" name="idx" value="${idx}"><input type="hidden" name="링크" value="${esc(f['링크'])}">${insPick(f['악기'])}<button class="ph-btn pri" type="submit">저장</button></form></details>
       <form method="post" action="/admin/closing-hymn/sheet/delete" style="display:inline;" onsubmit="return confirm('이 악보를 지울까요?')">
         ${yH}<input type="hidden" name="idx" value="${idx}">
         <button class="ch-delbtn" type="submit">악보 삭제</button>
@@ -150,6 +154,7 @@ router.get('/admin', requireMember, async (req, res) => {
             <input type="file" name="파일" accept=".pdf,image/*" multiple>
             <input type="text" name="제목" placeholder="제목 (비워 두면 파일 이름이 제목이 돼요)">
             <input type="text" name="링크" placeholder="또는 링크 직접 입력 (파일 대신)">
+            ${insPick('')}
             <button type="button" class="ph-btn" data-sheet-search data-pick="1">${ui.icon('search')} 웹에서 악보 찾기</button><span class="ss-picked" hidden></span>
             <input type="hidden" name="header" value="1" data-sheet-hdr><p class="ph-hdrchk ph-hdrauto">${ui.icon('page')} 올리면 악보 영역만 자동으로 잘라서 맨 위에 제목 · 원곡팀 · KEY · BPM · 송폼 머리말을 달아요 <small>(${y}년 폐회송을 먼저 저장해 두면 그 곡 정보로 머리말을 달아요)</small></p>
             <button type="button" class="ph-btn" data-sheet-hdr-crop hidden>${ui.icon('page')} 자르기 조정</button><input type="hidden" name="crop" value="">
@@ -591,6 +596,7 @@ router.post('/admin/closing-hymn/sheet', requireMember, upload.array('파일', 1
       }
       const link = String(b['링크'] || '').trim();
       if (!jobs.length && link) jobs.push({ 제목: typed || S().titleFromLink(link), 링크: link });
+      const ins = insSheets.clean(b['악기']); if (ins) jobs.forEach((j) => { j['악기'] = ins; });
       if (jobs.length) { await closingHymn.addSheets(team, jobs, chYear(b)); await require('./conti').syncClosingSheets(team, chYear(b)); }
     } catch (e) { console.error('[폐회송 악보 저장 실패]', e.message); }
   }
@@ -631,6 +637,18 @@ router.post('/admin/closing-hymn/audio/delete', requireMember, async (req, res) 
     } catch (e) { console.error('[폐회송 MP3 삭제 실패]', e.message); }
   }
   spa.redirect(req, res, '/admin#ad13-conti');
+});
+
+/** 올려 둔 폐회송 악보를 누가 볼지 바꿈 — 이미 만들어진 앞으로의 콘티에도 (파일 · 필기는 그대로) */
+router.post('/admin/closing-hymn/sheet/ins', requireMember, async (req, res) => {
+  const b = req.body || {}, team = String(b.team || '').trim();
+  if (team) {
+    try {
+      const list = await closingHymn.getSheets(team, chYear(b), true), f = list[Number(b.idx)];
+      if (f && f['링크'] === String(b['링크'] || '')) { f['악기'] = insSheets.clean(b['악기']); await closingHymn.setSheets(team, list, chYear(b)); await require('./conti').syncClosingSheets(team, chYear(b)); }
+    } catch (e) { console.error('[폐회송 악보 악기 바꾸기 실패]', e.message); }
+  }
+  spa.redirect(req, res, `/admin?chy=${chYear(b)}#ad13-conti`);
 });
 
 router.post('/admin/closing-hymn/sheet/delete', requireMember, async (req, res) => {

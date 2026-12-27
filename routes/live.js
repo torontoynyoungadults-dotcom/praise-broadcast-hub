@@ -29,6 +29,7 @@ const guestAccess = require('../lib/guestAccess');
 const liveAuth = require('../lib/liveAuth');
 const sheetHeaders = require('../lib/sheetHeaders');
 const closingNotes = require('../lib/closingNotes');
+const insSheets = require('../lib/insSheets');
 const session = require('../lib/session');
 const guestLink = require('../lib/guestLink');
 const guestDayLink = require('../lib/guestDayLink');
@@ -97,7 +98,8 @@ function sheetName(s, songTitle) {
 }
 
 /** 이 예배(범위)의 악보 · 곡 · 녹음 — church-app 허브의 openPractice() 가 만들던 것과 같은 모양 */
-async function liveData(team, scope, extraId) {
+/** who = { ins: 내 악기들, want: 콕 집어 연 악보 id } — 없으면(인쇄용 PDF · 방송팀 · 공유 링크) 모두가 보는 기본 악보만 */
+async function liveData(team, scope, extraId, who) {
   // 지난 콘티의 묶음 악보에서 곡만 가져왔으면 — 그 곡 페이지만 떼어 낸 악보로 바꾼 뒤 엶 (처음 한 번만 · 다른 곡이 함께 보이지 않게)
   if (sheetHeaders.looseRows(await sheetsDb.readAll('악보저장소'), team, scope).length) await sheetHeaders.settle(sheetHeaders.queue(team, scope), 10000);
   await closingNotes.inherit(team, scope);                                       // 폐회송 — 지난 예배에 쓴 필기를 이어서
@@ -108,9 +110,9 @@ async function liveData(team, scope, extraId) {
   const ordered = conti.concat(fin).concat(closing);
   const titleById = new Map(ordered.map((r) => [r['ID'], String(r['제목'] || '')]));
   const orderById = new Map(ordered.map((r, i) => [r['ID'], i]));
-  const sheets = sheetRows.filter((s) => s['팀ID'] === team && liveStore.inScope(s, scope) && s['파일링크'])
-    .map((s) => ({ s, ord: s['곡ID'] && orderById.has(s['곡ID']) ? orderById.get(s['곡ID']) : 1000, at: String(s['올린시각'] || '') }))
-    .sort((a, b) => a.ord - b.ord || a.s.__row - b.s.__row);      // 같은 곡 안에서는 콘티 화면의 악보 순서(줄 순서) 그대로 — 올린 시각이 아님
+  const sheets = sheetRows.filter((s) => s['팀ID'] === team && liveStore.inScope(s, scope) && s['파일링크'] && (insSheets.sees(s, who && who.ins) || (who && who.want && liveStore.sheetIdOf(team, s['파일링크']) === who.want)))
+    .map((s) => ({ s, ins: insSheets.of(s) ? 1 : 0, ord: s['곡ID'] && orderById.has(s['곡ID']) ? orderById.get(s['곡ID']) : 1000, at: String(s['올린시각'] || '') }))
+    .sort((a, b) => a.ord - b.ord || a.ins - b.ins || a.s.__row - b.s.__row);      // 같은 곡 안에서는 콘티 화면의 악보 순서(줄 순서) 그대로 — 올린 시각이 아님
   // 같은 파일(악보 id)은 한 번만 — 대표 줄은 "쪽"이 없는 줄(패키지 · 곡 전체 악보) 우선. 곡별로 저장해 둔 쪽 범위(쪽)는 쪽 ↔ 곡 연결의 기본값(map)으로
   const byFile = new Map();
   sheets.forEach((x) => { const id = liveStore.sheetIdOf(team, x.s['파일링크']); (byFile.get(id) || byFile.set(id, []).get(id)).push(x.s); });
@@ -128,6 +130,7 @@ async function liveData(team, scope, extraId) {
     });
     const item = { id, name: whole ? sheetName(rep, titleById.get(rep['곡ID']) || '') : sheetName(rep, '') };
     if (Object.keys(map).length) item.map = map;
+    if (insSheets.of(rep)) item.ins = insSheets.label(rep['악기']);
     // 콘티 화면에서 이 곡에 붙여 올린 악보(쪽 범위 없이 파일 통째) — 라이브 악보가 곡에 바로 묶음.
     // 한 곡에 악보가 2개 이상이면 모두 그 곡의 악보로 이어서 넘김 (예전엔 둘째부터 「대체 악보」로 보고 건너뛰었음)
     if (whole && rep['곡ID'] && orderById.has(rep['곡ID'])) { item.song = orderById.get(rep['곡ID']); item.songId = rep['곡ID']; item.songT = titleById.get(rep['곡ID']) || ''; }      // 번호는 콘티 순서가 바뀌면 달라지므로 곡 ID · 제목도 함께
@@ -197,7 +200,8 @@ router.get(['/conti/practice', '/conti/live'], requireTeam, async (req, res) => 
 async function renderLive(req, res, o) {
   const { team, ev, date, back } = o;
   const scope = { event: ev ? ev['ID'] : '', date };
-  const d = await liveData(team, scope, o.extraId);
+  const who = o.ro || o.day || !o.member ? null : { ins: await insSheets.mineOf(team, scope, o.member['이름']), want: String(req.query.sheet || '').trim() };
+  const d = await liveData(team, scope, o.extraId, who);
 
   if (!d.sheets.length) {
     const content = `<div class="ph-card"><h2 class="ph-h2">라이브 악보</h2>
@@ -339,7 +343,7 @@ async function stageSongs(team, scope) {
   const [songs, songRows, sheetRows] = await Promise.all([liveStore.songsOf(team, room), sheetsDb.readAll('찬양콘티'), sheetsDb.readAll('악보저장소')]);
   const { conti, fin, closing } = liveStore.orderedSongs(songRows, team, scope);
   const ordered = conti.concat(fin).concat(closing);
-  const files = sheetRows.filter((x) => x['팀ID'] === team && liveStore.inScope(x, scope) && x['파일링크']);
+  const files = insSheets.common(sheetRows).filter((x) => x['팀ID'] === team && liveStore.inScope(x, scope) && x['파일링크']);
   ordered.forEach((r, i) => {
     if (!songs[i]) return;
     const seen = new Set();
@@ -751,7 +755,7 @@ const FNS = {
   /** 예배 중에 악보를 올리거나 지웠을 때 — 열린 라이브 악보(악보 목록) · 방송팀 화면(곡별 악보)이 다시 받아 감 (songs:changed 알림 뒤) */
   async worshipLiveSheets(u, room) {
     const scope = liveStore.scopeOfRoom(String(room || ''));
-    const [d, st] = await Promise.all([liveData(u.team, scope), stageSongs(u.team, scope)]);
+    const [d, st] = await Promise.all([liveData(u.team, scope, '', { ins: u.ro || u.gday ? [] : await insSheets.mineOf(u.team, scope, u.name) }), stageSongs(u.team, scope)]);
     return { sheets: d.sheets, stage: st };
   },
   /** V865 — 화음 탭 팀 공유: 악보 파일마다 한 층(범위 'song' · 소유 '#화음')에 { data, at, by } (church-app worship2.js 와 같은 약속) */

@@ -54,6 +54,7 @@ const guestDayLink = require('../lib/guestDayLink');
 const timeSettings = require('../lib/timeSettings');
 const recIngest = require('../lib/recIngest');
 const closingHymn = require('../lib/closingHymn');
+const insSheets = require('../lib/insSheets');
 const practiceView = require('../lib/practiceView');
 const notify = require('../lib/notify');
 const router = express.Router();
@@ -227,6 +228,13 @@ async function loadWeek(team, scope) {
   };
 }
 
+/** 악기별 악보 — 기본 악보를 앞에, 내 악기가 아닌 것은 _other 표시 (「콘티 고치기」 때만 보임) */
+async function markOther(w, team, scope, name) {
+  if (!w.sheets.some((f) => insSheets.of(f))) return;
+  const ins = await insSheets.mineOf(team, scope, name);
+  w.sheets = w.sheets.filter((f) => !insSheets.of(f)).concat(w.sheets.filter((f) => insSheets.of(f)).map((f) => (insSheets.sees(f, ins) ? f : Object.assign({}, f, { _other: 1 }))));
+}
+
 /** 폐회송 — "관리"에서 정해 둔 기본값을 이번 주 콘티에 아직 없으면 자동으로 넣어 둡니다.
  *  한 번 들어간 뒤로는(이미 있으면) 다시 넣지 않아서, 그 주만 따로 고쳐도(또는 1년에 한 번 바뀌어도) 다음 주엔 다시 기본값으로 돌아옵니다.
  *  주일 외 찬양(행사)은 순서가 달라질 수 있어 자동으로 넣지 않습니다. */
@@ -313,11 +321,13 @@ async function closingSheetMemo(f) {
     return sheetHeaders.encode({ src: f['링크'], spec: '', crop, header: true, sig: '' });
   } catch (e) { console.error('[폐회송 악보 머리말 준비 실패]', e.message); return ''; }
 }
+/** 악기별 악보는 이름에 악기를 붙여 어디서나 구분되게 — 「축복합니다 (베이스)」 */
+const insTitle = (f) => { const t = String(f['제목'] || '악보'), l = insSheets.label(f['악기']); return l && !t.includes(l) ? `${t} (${l})` : t; };
 async function addClosingSheets(team, scope, sid, list) {
   for (const f of list || []) {
     await sheetsDb.appendRow('악보저장소', {
       'ID': 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), '팀ID': team, ...scopeFields(scope),
-      '제목': f['제목'], '파일링크': f['링크'], '올린사람': CH_SHEET_BY, '올린시각': new Date().toISOString(), '곡ID': sid, '메모': await closingSheetMemo(f),
+      '제목': insTitle(f), '악기': f['악기'] || '', '파일링크': f['링크'], '올린사람': CH_SHEET_BY, '올린시각': new Date().toISOString(), '곡ID': sid, '메모': await closingSheetMemo(f),
     });
   }
   if ((list || []).length) sheetHeaders.queue(team, scope, liveNotify);
@@ -331,10 +341,14 @@ async function syncClosingSheets(team, year) {
   const srcOf = (f) => (sheetHeaders.parse(f) || {}).src || f['파일링크'], want = (await closingHymn.getSheets(team, year)).map((f) => ({ f, src: f['원본'] || f['링크'] }));
   const ids = new Set(songs.map((r) => String(r['ID']))), have = (await sheetsDb.readAll('악보저장소', { fresh: true })).filter((f) => f['팀ID'] === team && ids.has(String(f['곡ID'])) && String(f['올린사람'] || '') === CH_SHEET_BY);
   const old = have.filter((f) => !want.some((x) => x.src === srcOf(f)));      // 그대로 있는 악보는 두고(필기도 그대로) 빠진 것 · 새것만
+  // 악기만 바꾼 악보 — 파일 · 필기는 그대로 두고 악기 칸과 이름만
+  const cells = []; have.forEach((f) => { const x = want.find((y) => y.src === srcOf(f)); if (x && insSheets.of(f) !== insSheets.clean(x.f['악기'])) cells.push({ row: f.__row, header: '악기', value: x.f['악기'] || '' }, { row: f.__row, header: '제목', value: insTitle(x.f) }); });
+  if (cells.length) await sheetsDb.updateCells('악보저장소', cells);
   if (old.length) await sheetsDb.deleteRows('악보저장소', old.map((f) => f.__row));
   for (const r of songs) {
     const scope = { event: String(r['행사ID'] || ''), date: String(r['날짜'] || '') }, here = (f) => String(f['곡ID']) === String(r['ID']);
     const add = want.filter((x) => !have.some((f) => here(f) && srcOf(f) === x.src)).map((x) => x.f);
+    if (cells.length && !add.length) { liveNotify(team, scope, 'saveSheets'); sheetHeaders.queue(team, scope, liveNotify); }
     if (add.length) await addClosingSheets(team, scope, r['ID'], add); else if (old.some(here)) sheetHeaders.queue(team, scope, liveNotify);
   }
   return songs.length;
@@ -627,16 +641,16 @@ const CHEV = '<svg class="cn-chev" viewBox="0 0 24 24" aria-hidden="true"><path 
  *  opts.tools: 고칠 수 없는 화면(연습 콘티)에서도 필기 단추는 보이게 */
 function songSheetsHtml(s, sheets, editable, extra, opts) {
   const mine = (sheets || []).filter((f) => f['곡ID'] === s['ID']);
-  const tools = editable || (opts && opts.tools);
+  const tools = editable || (opts && opts.tools), nMine = mine.filter((f) => !f._other).length;
   const files = mine.map((f, i) => {
     const pages = f['쪽'] || (splitOrigin(f) || {}).spec || '';
     const open = liveStore.openHref(f['팀ID'], f['파일링크'], f['쪽'], s['제목'] || f['제목']);
     const del = editable ? `<form method="post" action="/conti/sheets/delete" class="cn-svdel c2-ed" onsubmit="return confirm('악보를 지울까요?\\n\\n「${jsq(f['제목'] || '악보')}」\\n\\n지운 악보는 변경기록에서 되돌릴 수 있어요.')">
       <input type="hidden" name="__row" value="${f.__row}"><input type="hidden" name="team" value="${esc(f['팀ID'])}">${rowHidden(f)}
       <button class="cn-svdelbtn" type="submit" title="이 악보를 콘티에서 지워요 (변경기록에서 되돌릴 수 있어요)">악보 삭제</button></form>` : '';
-    return `<div class="cn-sv" data-cn-sv data-src="${esc(sheetViewSrc(f))}" data-name="${esc(f['제목'] || '악보')}">
+    return `<div class="cn-sv${f._other ? ' c2-ed' : ''}" data-cn-sv data-src="${esc(sheetViewSrc(f))}" data-name="${esc(f['제목'] || '악보')}">
       <div class="cn-svh">
-        <a class="cn-svt" href="${esc(open)}" target="_blank" rel="noopener" title="새 창에서 열기">${ui.icon('page')}<b>${esc(f['제목'] || '악보')}</b>${pages ? `<small>${esc(pages)}페이지</small>` : ''}${mine.length > 1 ? `<small>${i + 1}/${mine.length}</small>` : ''}</a>${del}
+        <a class="cn-svt" href="${esc(open)}" target="_blank" rel="noopener" title="새 창에서 열기">${ui.icon('page')}<b>${esc(f['제목'] || '악보')}</b>${pages ? `<small>${esc(pages)}페이지</small>` : ''}${!f._other && nMine > 1 ? `<small>${i + 1}/${nMine}</small>` : ''}</a>${del}
         <span class="cn-svacts">${tools ? annoLink(f) + `<span class="c2-ed">${reformatBtn(f)}</span>` : ''}${editable && mine.length > 1 ? `<span class="c2-ed">${moveBtns(f, i, mine.length)}</span>` : ''}</span>
       </div>
       <div class="cn-svpages" data-cn-svpages><p class="cn-svwait">악보 불러오는 중…</p></div>
@@ -785,7 +799,7 @@ function songCard(s, o) {
   const { editable, roster, byPos, sheets, tagSet, index, kind, jumps, refs, back, changed, mini } = o;
   const isFinal = kind === '결단', isClosing = kind === '폐회송', side = isFinal || isClosing;
   const title = String(s['제목'] || '').trim() || '(제목 없음)', keyT = String(s['Key'] || '').replace(/\s*-+>\s*/g, '→').trim(), bpm = String(s['BPM'] || '').trim();
-  const mine = (sheets || []).filter((f) => f['곡ID'] === s['ID']);
+  const mine = (sheets || []).filter((f) => f['곡ID'] === s['ID'] && !f._other);
   const yt = s['유튜브'] ? ytLinkOf(s['유튜브']) : '', vid = youtube.idOf(s['유튜브']);
   // 듣기는 단추 하나 — 유튜브가 있으면 영상, MP3만 있으면 MP3, 둘 다 있으면 플레이어 안에서 「유튜브 | MP3」 로 바꿈 (public/js/ytprac.js)
   const rfAll = refsOfSong(refs, s['제목']), own = rfAll.filter((r) => recSrc(r)), nt = refNorm(s['제목']);
@@ -1382,6 +1396,7 @@ router.get('/conti', requireTeam, async (req, res) => {
 
   await ensureClosingHymn(team, scope, eventRow);
   const w = await loadWeek(team, scope);
+  await markOther(w, team, scope, whoName(req));
   const chPick = await closingPickerHtml(team, scope, w);
   const chg = await contiLog.changesSince(team, whoName(req), contiLog.keyOf(scope)).catch(() => ({ first: false, items: [] }));   // 내가 마지막으로 본 뒤 바뀐 것 (보면 확인 시각이 갱신됨)
 
@@ -1967,10 +1982,10 @@ function pkgSig({ w, members, pr, times, title, date, team, scope }) {
   const meta = (f) => [f['파일링크'], f['쪽'] || '', f['자르기'] || ''].join('|');
   const all = [].concat(w.conti, w.final, w.closing);
   const songs = all.map((s) => [s['ID'], s['제목'], s['팀'], s['Key'], s['BPM'], kakaoLib.formText(s['송폼']), s['비고'], s['유튜브'],
-    w.sheets.filter((f) => f['곡ID'] === s['ID'] && f['파일링크']).sort(sheetOrder).map(meta)]);
+    insSheets.common(w.sheets).filter((f) => f['곡ID'] === s['ID'] && f['파일링크']).sort(sheetOrder).map(meta)]);
   const extra = w.sheets.filter((r) => !r['곡ID'] && r['파일링크']).map(meta);
   // 라이브 악보 팀 필기도 지문에 — 확정한 뒤 필기를 고치면 "확정 이후 바뀜"
-  const annos = team ? w.sheets.filter((f) => f['파일링크']).map((f) => { const a = teamAnnos(team, scope, f['파일링크']); return a ? [f['파일링크'], Object.keys(a).map((k) => a[k].map((it) => it.id + ':' + (it.ts || '')).join(',')).join('|')] : null; }).filter(Boolean) : [];
+  const annos = team ? insSheets.common(w.sheets).filter((f) => f['파일링크']).map((f) => { const a = teamAnnos(team, scope, f['파일링크']); return a ? [f['파일링크'], Object.keys(a).map((k) => a[k].map((it) => it.id + ':' + (it.ts || '')).join(',')).join('|')] : null; }).filter(Boolean) : [];
   return require('crypto').createHash('sha1').update(JSON.stringify([pkgPdf.LAYOUT_V, title, date, pr && [pr.date, pr.note, pr.none], times || null, members, songs, extra, annos])).digest('hex');
 }
 async function pkgContext(req) {
@@ -2680,7 +2695,7 @@ router.post('/conti/songs/import', requireTeam, async (req, res) => {
             'ID': 'F' + Date.now().toString(36) + seq + k, '팀ID': team, ...scopeFields(scope), '제목': mine[k]['제목'] || '악보', '파일링크': mine[k]['파일링크'],
             '올린사람': req.ctx.member['이름'], '올린시각': new Date().toISOString(), '곡ID': nid,
             'Key': mine[k]['Key'] || '', 'BPM': mine[k]['BPM'] || '', '인도자': mine[k]['인도자'] || '', '쪽수': mine[k]['쪽수'] || '', '메모': mine[k]['메모'] || '',
-            '쪽': mine[k]['쪽'] || '',                                                  // 패키지 악보에서 이 곡이 차지하는 쪽 범위도 함께
+            '악기': mine[k]['악기'] || '', '쪽': mine[k]['쪽'] || '',                                                  // 패키지 악보에서 이 곡이 차지하는 쪽 범위도 함께
           });
         }
       }
@@ -2872,6 +2887,7 @@ router.get('/conti/listen', requireTeam, async (req, res) => {
   const date = eventRow ? eventRow['날짜'] : week.normalizeDate(req.query.date);
   const scope = { event: eventRow ? eventRow['ID'] : '', date };
   const w = await loadWeek(team, scope);
+  await markOther(w, team, scope, whoName(req)); w.sheets = w.sheets.filter((f) => !f._other);
   const KINDS = [['연습', (r) => r['구분'] !== '예배' && r['구분'] !== '참고'], ['예배', (r) => r['구분'] === '예배'], ['참고', (r) => r['구분'] === '참고']];
   const from = String(req.query.from || '');
   const kind = KINDS.some((k) => k[0] === req.query.kind) ? String(req.query.kind) : (w.recs.some(KINDS[0][1]) ? '연습' : w.recs.some(KINDS[1][1]) ? '예배' : w.recs.some(KINDS[2][1]) ? '참고' : '연습');

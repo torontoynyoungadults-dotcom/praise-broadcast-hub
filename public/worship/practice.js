@@ -1671,7 +1671,7 @@
         var o = had[x.id]; if (!o) return x;
         if (JSON.stringify(o.map || {}) !== JSON.stringify(x.map || {})) { if (x.map) o.map = x.map; else delete o.map; delete S.maps[o.id]; if (o === cur) mapChanged = true; }
         if (o.songId !== x.songId || o.songT !== x.songT || o.song !== x.song) { o.song = x.song; o.songId = x.songId; o.songT = x.songT; delete S.maps[o.id]; if (o === cur) mapChanged = true; }
-        o.name = x.name || o.name; return o;
+        o.name = x.name || o.name; o.ins = x.ins; return o;
       });
       sheets.forEach(function (x) { if (x.mine && next.indexOf(x) < 0) next.push(x); });     // v9.6 — 나만 보는 악보는 팀 목록에 없으므로 그대로 둠
       if (cur && next.indexOf(cur) < 0) next.push(cur);                                   // 지워진 악보라도 보고 있는 동안은 남겨 둠
@@ -2640,6 +2640,15 @@
       if (!nav || S.dead) return;
       if (rt && rt.isLeader) return;                                  // 리더 자신은 따라갈 대상이 없음
       if (!S.follow && !force) { S.pendingNav = nav; renderChips(); return; }
+      /* 악기별 악보 (2026-12) — 같은 곡 안에서는 내 악기 악보를 보고 있으면 그대로 두고, 다음 곡으로 넘어갈 때만 따라감.
+         컨트롤이 자기 악기 악보(내 목록엔 없음)를 열었으면 그 곡의 내 악보로 */
+      var curF = sheets[S.sheetIdx];
+      if (!force && curF && curF.ins && nav.song != null && nav.song === S.songIdx && nav.file !== curF.id) { S.pendingNav = null; renderChips(); return; }
+      if (nav.file && nav.song >= 0 && songs[nav.song] && !sheets.some(function (s) { return s.id === nav.file; })) {
+        if (nav.song === S.songIdx) { S.pendingNav = null; renderChips(); return; }
+        var anN = pickAnalyze(), cN = anN && anN.chosen[nav.song];
+        if (cN) nav = Object.assign({}, nav, { file: sheets[cN.idx].id, page: cN.page || 1, zoom: 1, sy: null });
+      }
       S.pendingNav = null; S.applying = true;
       var done = function () { S.applying = false; renderChips(); };
       try {

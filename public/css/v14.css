@@ -475,3 +475,13 @@ html body .mm14 { display: flex; flex-direction: column; align-items: stretch; g
 html body .mm14-f select, html body .mm14-f input { box-sizing: border-box; width: 100%; min-height: 46px; margin: 0; font-size: 16px; } html body .mm14-f .ph-btn { min-height: 46px; flex: none; }
 .mm14-b { display: flex; flex-wrap: wrap; gap: 8px; } .mm14-b form { display: flex; gap: 8px; margin: 0; flex: 1 1 auto; } .mm14-b .ph-btn { flex: 1; min-height: 46px; } .mm14-sun { padding-top: 16px; border-top: 1px solid #E4E3DF; }
 @media (min-width: 700px) { .mm14-b form { flex: 0 0 auto; } .mm14-b .ph-btn { min-width: 130px; } .mm14-f { max-width: 560px; } }
+
+/* 폐회송 악기별 악보 — 누가 볼지 고르기 (관리) */
+.ch-ins { margin: 4px 0; padding: 12px 14px; border: 1px solid #DAD6CC; min-width: 0; } .ch-ins legend { padding: 0 6px; margin-left: -6px; font-size: 14px; font-weight: 700; color: #17201C; }
+.ch-ins > div { display: flex; flex-wrap: wrap; gap: 8px; } .ch-ins p { margin: 10px 0 0; font-size: 13px; line-height: 1.6; color: #5C635F; }
+.ch-ins label { position: relative; display: inline-flex; margin: 0; cursor: pointer; } .ch-ins label input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.ch-ins label span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #C9C5BA; background: #fff; font-size: 14px; font-weight: 600; color: #17201C; }
+.ch-ins label input:checked + span { background: #1F4A3F; border-color: #1F4A3F; color: #fff; } .ch-ins label input:focus-visible + span { outline: 2px solid #1F4A3F; outline-offset: 2px; }
+.ch-who { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; margin: 0 6px; background: #F1EFE8; font-size: 12.5px; font-weight: 700; color: #5C635F; } .ch-who.on { background: #E3EEEA; color: #1F4A3F; }
+.ch-insed { display: inline-block; } .ch-insed[open] { flex: 1 1 100%; order: 5; } .ch-insed > summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; padding: 0 8px; font-size: 13px; font-weight: 600; color: #1F4A3F; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+.ph-songsheet:has(.ch-insed) { display: flex; flex-wrap: wrap; align-items: center; }
