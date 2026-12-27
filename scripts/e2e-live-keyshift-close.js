@@ -128,6 +128,31 @@ global.fetch = async (url, opt) => {
   ok(await page.evaluate(() => YNPractice.current().P.keyShift()) === 2, '서랍의 +1 동작');
   await page.setViewportSize({ width: 1400, height: 900 }); await sleep(600);
 
+  console.log('■ 참고 음원 카드: 글씨가 바탕과 구분됨 (어두운 바탕에 어두운 글씨 방지)');
+  const wav = (() => { const n = 8000 * 2, b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); return b; })();
+  for (const u of ['**/ref-test.wav', '**/REFTESTFILE0001*']) await page.route(u, (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }));
+  await page.addScriptTag({ url: '/worship/audio-shift.js' });
+  const dim = () => page.evaluate(() => {
+    const lum = (c) => { const f = c.map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+    const rgba = (s) => { const m = (s.match(/[\d.]+/g) || []).map(Number); return m.length === 3 ? m.concat(1) : m; };
+    const box = document.querySelector('.pv-as'), out = []; let n = 0;
+    [...box.querySelectorAll('*')].forEach((e) => {
+      const own = e.tagName === 'SELECT' || [...e.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim()); if (!own || !e.getClientRects().length || e.tagName === 'OPTION') return; n++;
+      const st = []; for (let p = e; p; p = p.parentElement) { const c = rgba(getComputedStyle(p).backgroundColor); if (c[3] > 0) { st.push(c); if (c[3] === 1) break; } }
+      let bg = [255, 255, 255]; st.reverse().forEach((c) => { bg = bg.map((v, i) => v * (1 - c[3]) + c[i] * c[3]); });
+      const fg = rgba(getComputedStyle(e).color).slice(0, 3), a = lum(fg), b = lum(bg), r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); if (r < 4.5) out.push([e.className || e.tagName, +r.toFixed(1)]);
+    }); return { n, out };
+  });
+  await page.evaluate(() => YNPractice.current().P.openAudioShift({ src: '/audio/REFTESTFILE0001', title: '참고 음원 시험', form: { canEdit: true, songForm: 'V1-C-B', load: async () => ({ tags: [{ k: 'V1', t: 0 }, { k: 'C', t: 1 }] }), save: async () => ({}) } })); await sleep(900);
+  if (process.argv[2]) await page.locator('.pv-as').screenshot({ path: process.argv[2] + '-live.png' });
+  let dk = await dim(); ok(dk.n > 12 && !dk.out.length, '라이브 악보: 글씨 모두 잘 보임', dk); ok(await page.evaluate(() => !!document.querySelector('.pv-as .ytf-chip')), '송폼 구간 칸도 보임');
+  await page.evaluate(() => { const b = document.querySelector('.pv-as .ytf [data-a="edit"]'); if (b) b.click(); }); await sleep(200);
+  if (process.argv[2]) await page.locator('.pv-as').screenshot({ path: process.argv[2] + '-tag.png' });
+  dk = await dim(); ok(!dk.out.length, '태그 다는 화면도', dk);
+  await page.evaluate(() => { YNAudioShift.closeDialog(); YNAudioShift.openSolo({ src: '/ref-test.wav', title: '콘티에서 듣기' }); }); await sleep(600);
+  if (process.argv[2]) await page.locator('.pv-as').screenshot({ path: process.argv[2] + '-solo.png' });
+  dk = await dim(); ok(dk.n > 10 && !dk.out.length, '콘티 쪽 카드도', dk); await page.evaluate(() => YNAudioShift.closeSolo());
+
   console.log('■ 닫기: 정리 중 오류가 나도 닫히고 콘티로 이동 · 빈 화면 없음');
   await page.evaluate(() => { const P = YNPractice.current().P; P.on('close', () => { throw new Error('boom'); }); P.tabs.push({ api: { destroy: () => { throw new Error('boom2'); } } }); });
   const nav = page.waitForURL(/\/conti\?/, { timeout: 8000 }).then(() => true, () => false);

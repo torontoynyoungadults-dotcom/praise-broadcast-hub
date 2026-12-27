@@ -207,6 +207,24 @@
     '.as-msg{font-size:12px;color:#ffb066}.as-msg:empty{display:none}.as-msg.bad{color:#ffb9b9}' +
     '.as-eng{font-size:11.5px;color:var(--g-dim,#a9a39a)}.as-note{margin:0;font-size:11.5px;line-height:1.5;color:var(--g-dim,#a9a39a)}' +
     '.as-hide{display:none!important}';
+  /* 2026-12-27 — 화면이 늘 밝은 색인데 이 카드만 어두운 바탕이라 글씨가 안 보였음 → 유튜브 창과 같은 밝은 카드.
+     색을 여기서 직접 정해 두어 바깥 화면(라이브 악보 · 콘티)의 색 설정에 흔들리지 않게 합니다 */
+  var L = 'html body .pv-as.pv-as.pv-as ';
+  CSS += 'html body .pv-as.pv-as.pv-as{--g-ink:#141413;--g-sub:#5A554E;--g-dim:#6B655D;--g-line2:rgba(20,20,19,.16);color-scheme:light;background:#fff;color:#141413;border:1px solid rgba(20,20,19,.08);border-radius:20px;box-shadow:0 24px 50px -18px rgba(0,0,0,.45)}' +
+    L + '.pv-yth{background:#fff;color:#141413;padding:12px 12px 8px 14px}' + L + '.pv-yth b{color:#141413;font-weight:800}' +
+    L + '.pv-yth button{width:36px;height:36px;border-radius:10px;border:1px solid rgba(20,20,19,.13);background:#fff;color:#141413}' +
+    L + '.as-lb{color:#35322D}' + L + '.as-time{color:#5A554E}' + L + '.as-link,' + L + '.as-tv,' + L + '.as-vv{color:#141413}' + L + '.as-kv{color:#141413}' + L + '.as-kv.on{color:#14474E}' +
+    L + '.as-link small,' + L + '.as-vnote{color:#5A554E;opacity:1}' + L + '.as-link input{accent-color:#14474E;flex:none}' +
+    L + '.pv-sel{background-color:#fff;color:#141413;border:1px solid rgba(20,20,19,.16)}' +
+    L + '.as-b{background:#F3F5F4;border-color:transparent;color:#35322D}' + L + '.as-b:hover{background:#E9EDEC}' + L + '.as-b.ghost{background:#fff;border-color:rgba(20,20,19,.16)}' + L + '.as-b.on{background:#14474E;color:#fff}' +
+    L + '.as-play{background:#14474E;color:#fff}' + L + '.as-b:focus-visible,' + L + '.as-play:focus-visible{outline-color:#14474E}' +
+    L + '.as-kn,' + L + '.as-msg{color:#14474E}' + L + '.as-msg.bad{color:#AB2D21}' + L + '.as-eng,' + L + '.as-note{color:#6B655D}' +
+    L + 'input[type=range]{border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important}' + L + '.as-link{flex-wrap:wrap;gap:4px 8px}' + L + '.as-link small{flex:1 1 100%;padding-left:28px}' +
+    L + 'input[type=range]::-webkit-slider-runnable-track{border:0;background:linear-gradient(90deg,#14474E 0,#14474E var(--fill),#DDE3E1 var(--fill),#DDE3E1 100%)}' +
+    L + 'input[type=range]::-moz-range-track{border-color:transparent;background:#DDE3E1}' + L + 'input[type=range]::-moz-range-progress{background:#14474E}' +
+    L + 'input[type=range]::-webkit-slider-thumb{background:#fff;border-color:#14474E;box-shadow:0 2px 6px rgba(18,39,34,.25)}' + L + 'input[type=range]::-moz-range-thumb{background:#fff;border-color:#14474E}' +
+    L + '.ytf{border-color:rgba(20,20,19,.1);background:#F7F9F8;color:#141413}' + L + '.ytf-head b{color:#141413}' + L + '.ytf-meta,' + L + '.ytf-empty,' + L + '.ytf-help{color:#5A554E;opacity:1}' +
+    L + '.ytf-b,' + L + '.ytf-chip{color:#35322D;background-color:#fff}' + L + '.ytf-chip.on{background-color:var(--c,#888);color:#111}' + L + '.ytf-b.on,' + L + '.ytf-b.pri{background:#14474E;border-color:#14474E;color:#fff}' + L + '.ytf-own input{color:#141413;background:#fff}';
   function injectCss() {
     if (!doc || doc.getElementById('yn-as-css')) return;
     var s = doc.createElement('style'); s.id = 'yn-as-css'; s.textContent = CSS; (doc.head || doc.documentElement).appendChild(s);
@@ -499,7 +517,7 @@
     o = o || {}; injectCss(); closeSolo(); closeDialog();
     if (!doc.getElementById('yn-as-solo-css')) {
       var cs = doc.createElement('style'); cs.id = 'yn-as-solo-css';
-      cs.textContent = '.pv-as.as-solo{position:fixed;left:50%;right:auto;bottom:16px;transform:translateX(-50%);z-index:2147483000;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 32px);color:#f3efe8;font-family:inherit}' +
+      cs.textContent = '.pv-as.as-solo{position:fixed;left:50%;right:auto;bottom:16px;transform:translateX(-50%);z-index:2147483000;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 32px);font-family:inherit}' +
         '.as-solo .pv-yth{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 6px}.as-solo .pv-yth b{font-size:15px;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
         '.as-solo .pv-yth b svg{width:18px;height:18px;flex:none}.as-solo .pv-yth button{flex:none;width:36px;height:36px;border-radius:10px;border:0;background:rgba(255,255,255,.1);color:inherit;font-size:18px;cursor:pointer}.as-solo .as-host{padding:0 14px 14px}';
       (doc.head || doc.documentElement).appendChild(cs);
