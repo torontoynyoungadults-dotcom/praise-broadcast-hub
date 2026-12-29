@@ -476,6 +476,8 @@ html body .mm14-f select, html body .mm14-f input { box-sizing: border-box; widt
 .mm14-b { display: flex; flex-wrap: wrap; gap: 8px; } .mm14-b form { display: flex; gap: 8px; margin: 0; flex: 1 1 auto; } .mm14-b .ph-btn { flex: 1; min-height: 46px; } .mm14-sun { padding-top: 16px; border-top: 1px solid #E4E3DF; }
 @media (min-width: 700px) { .mm14-b form { flex: 0 0 auto; } .mm14-b .ph-btn { min-width: 130px; } .mm14-f { max-width: 560px; } }
 
+.em14 { list-style: none; margin: 0; padding: 0; } .em14 li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #E4E3DF; } .em14 b { font-weight: 600; color: #17201C; } .em14 small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.5; color: #4C5650; } .em14 li > span { flex: 1 1 0; min-width: 0; } html body .em14 .ph-btn.ph-btn { flex: 0 0 auto; width: auto; min-width: 0; min-height: 44px; padding: 0 14px; }
+
 /* 폐회송 악기별 악보 — 누가 볼지 고르기 (관리) */
 .ch-ins { margin: 4px 0; padding: 12px 14px; border: 1px solid #DAD6CC; min-width: 0; } .ch-ins legend { padding: 0 6px; margin-left: -6px; font-size: 14px; font-weight: 700; color: #17201C; }
 .ch-ins > div { display: flex; flex-wrap: wrap; gap: 8px; } .ch-ins p { margin: 10px 0 0; font-size: 13px; line-height: 1.6; color: #5C635F; }

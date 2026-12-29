@@ -264,6 +264,20 @@ router.get('/admin', requireMember, async (req, res) => {
       <div class="mm14-b"><form method="get" action="/admin/media-mail/preview" target="_blank"><input type="hidden" name="kind" value="sun">${teamPick}<button class="ph-btn" type="submit">미리보기</button></form></div>
     </div>`);
   } catch (e) { console.error('[미디어팀 메일 설정 화면]', e && e.message); }
+  // 주일 외 예배 — 콘티가 다 올라오면 미디어팀 · 서는 사람에게
+  try {
+    const em = require('../lib/eventMail'), eon = await em.enabled(), atK = (iso) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'America/Toronto', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+    const evRows = [].concat(...await Promise.all(activeTeams.map(async (t) => (await em.status(t['팀명'])).map((x) => {
+      const st = x.rec ? `<b>${esc(atK(x.rec.changedAt || x.rec.at))}에 ${x.rec.changedAt ? '[변경] 메일을 ' : ''}보냈어요</b> · ${x.rec.names.length}명` : !x.songs ? '콘티를 기다리는 중' : !x.ready ? `악보를 기다리는 중 (${esc(x.missing.join(', '))})` : eon ? '다 올라왔어요 · 곧 보내요' : '다 올라왔어요';
+      return `<li><span><b>${esc(String(x.ev['날짜']).slice(5).replace('-', '/'))} ${esc(x.name)}</b>${activeTeams.length > 1 ? ' · ' + esc(t['팀명']) : ''}<small>${st}${x.people ? '' : ' · 아직 편성된 사람이 없어요'}</small></span>${x.songs ? `<a class="ph-btn" target="_blank" rel="noopener" href="/admin/event-mail/preview?team=${encodeURIComponent(t['팀명'])}&id=${encodeURIComponent(x.ev['ID'])}">미리보기</a>` : ''}</li>`;
+    }))));
+    remRows.push(`<div class="ph-list-item mm14" id="event-mail">
+      <div class="mm14-h"><div class="ph-li-main"><div class="ph-li-title">주일 외 예배 · 콘티가 올라오면 ${eon ? '<span class="rg-st on">켜짐</span>' : '<span class="rg-st off">꺼짐</span>'}</div>
+          <div class="ph-li-sub">곡과 악보가 다 올라오고 1시간 뒤, 미디어팀과 그날 서는 사람에게 악보 PDF를 붙여 보내요 · 그 뒤 바뀌면 전날 오후 6시에 [변경] 메일을 한 번 더 보내요</div></div>
+        <form method="post" action="/admin/event-mail/toggle"><input type="hidden" name="to" value="${eon ? '0' : '1'}"><button class="ph-btn${eon ? '' : ' pri'}" type="submit">${eon ? '끄기' : '켜기'}</button></form></div>
+      ${evRows.length ? `<ul class="em14">${evRows.join('')}</ul>` : '<p class="mm14-last">다가오는 주일 외 예배가 없어요.</p>'}
+    </div>`);
+  } catch (e) { console.error('[주일 외 예배 메일 설정 화면]', e && e.message); }
   // 보낸 기록 — 팀별 최근 안내 (자동 · 지금 보내기 · 콘티 올라옴 · 시험)
   const logs = [];
   for (const t of activeTeams) {
@@ -277,7 +291,7 @@ router.get('/admin', requireMember, async (req, res) => {
   const logHtml = logs.length ? `<div class="rm13-log">
       <div class="v13-sechead"><h3 class="ph-h2" style="font-size:16px;">보낸 기록</h3><small>최근 ${Math.min(logs.length, 30)}번</small></div>
       <ul class="rm13-list">${logs.slice(0, 30).map((e) => {
-        const K = reminder.KINDS[e.kind] || { label: e.kind === 'test' ? '시험 메일' : e.kind === 'media' ? '미디어팀 메일' : '안내' };
+        const K = reminder.KINDS[e.kind] || { label: e.kind === 'test' ? '시험 메일' : e.kind === 'media' ? '미디어팀 메일' : e.kind === 'event' ? '주일 외 예배 안내' : '안내' };
         const to = Array.isArray(e.to) ? e.to : [];
         return `<li><details><summary>
           <span class="rm13-when">${esc(when(e.at))}</span>
@@ -445,6 +459,19 @@ router.post('/admin/media-mail/change', requireAdmin, async (req, res) => {
   try { await reminder.setSetting(require('../lib/mediaMail').CHG_KEY, String((req.body || {}).to) === '1' ? '켜짐' : '꺼짐', '토요일 오후 6시 미디어팀 [변경] 메일 — 관리에서 켜고 끔'); } catch (e) { console.error('[미디어팀 변경 메일 켜기/끄기 실패]', e.message); }
   mmBack(req, res, '');
 });
+router.post('/admin/event-mail/toggle', requireAdmin, async (req, res) => {
+  try { await require('../lib/eventMail').setEnabled(String((req.body || {}).to) === '1'); } catch (e) { console.error('[주일 외 예배 메일 켜기/끄기 실패]', e.message); }
+  mmBack(req, res, '');
+});
+router.get('/admin/event-mail/preview', requireAdmin, async (req, res) => {
+  const say = (t) => res.type('html').send(`<meta name="viewport" content="width=device-width"><p style="font:16px/1.6 -apple-system,sans-serif;padding:24px">${esc(t)}</p>`);
+  try {
+    const r = await require('../lib/eventMail').preview(myTeam(req), String(req.query.id || ''), String(req.member['이름'] || '').trim());
+    if (r.why) return say(r.why);
+    const bar = `<div style="font:14px/1.6 -apple-system,sans-serif;background:#122722;color:#F5F0E4;padding:12px 16px;"><b>메일 미리보기</b> · 받는 사람 ${esc(['미디어팀'].concat(r.people).join(', '))}<br>제목: ${esc(r.m.subject)}<br>첨부: ${esc(r.pkg.name)}.pdf (${r.pkg.pages}페이지)</div>`;
+    res.set('Cache-Control', 'no-store').type('html').send(r.m.html.replace(/<body([^>]*)>/, '<body$1>' + bar));
+  } catch (e) { console.error('[주일 외 예배 메일 미리보기 실패]', e && e.message); say('미리보기를 만들지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+});
 router.get('/admin/media-mail/preview', requireAdmin, async (req, res) => {
   const say = (t) => res.type('html').send(`<meta name="viewport" content="width=device-width"><p style="font:16px/1.6 -apple-system,sans-serif;padding:24px">${esc(t)}</p>`);
   try {
@@ -491,8 +518,8 @@ router.post('/admin/practice-mail/toggle', requireAdmin, async (req, res) => {
 router.all('/cron/media-mail', async (req, res) => {
   const key = String(process.env.CRON_KEY || '');
   if (!key || String(req.query.key || req.get('X-Cron-Key') || '') !== key) return res.status(403).json({ ok: false });
-  const r = await require('../lib/mediaMail').ensure();
-  res.json({ ok: true, teams: r });
+  const r = await require('../lib/mediaMail').ensure(), events = await require('../lib/eventMail').ensure();
+  res.json({ ok: true, teams: r, events });
 });
 /** 외부 깨우기 — GitHub Actions 가 화 · 토 아침에 부름 (?key=CRON_KEY). 켜져 있고 · 그 요일 9시 이후 · 아직 안 보냈을 때만 실제로 보냄 */
 router.all('/cron/practice-reminder', async (req, res) => {

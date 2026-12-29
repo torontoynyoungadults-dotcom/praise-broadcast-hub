@@ -143,4 +143,4 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => { console.log(`찬양방송팀 허브 — http://localhost:${PORT}`); if (process.env.NODE_ENV !== 'test') { require('./lib/weeklyDefaults').start(); require('./lib/practiceReminder').start(); require('./lib/mediaMail').start(); require('./lib/calSync').start(); require('./lib/liveUsageStore').start(); require('./lib/visitLog').start(); pdfAuto.start(); } });
+server.listen(PORT, () => { console.log(`찬양방송팀 허브 — http://localhost:${PORT}`); if (process.env.NODE_ENV !== 'test') { require('./lib/weeklyDefaults').start(); require('./lib/practiceReminder').start(); require('./lib/mediaMail').start(); require('./lib/eventMail').start(); require('./lib/calSync').start(); require('./lib/liveUsageStore').start(); require('./lib/visitLog').start(); pdfAuto.start(); } });
