@@ -746,8 +746,8 @@ function contiToolbox({ team, scope, date, eventRow, w, kakao, stage, media, pd 
   // 이 콘티 곡 전체를 유튜브(앱)에서 재생목록으로 — 화면을 꺼도 계속 들을 수 있음. 도구 줄에 따로 한 칸
   const ytUrl = ytOpenUrl(w);
   const ytOpenBtn = ytUrl ? `<a class="cn-mini cn-ytopen" href="${esc(ytUrl)}" target="_blank" rel="noopener" title="이 콘티 곡 전체를 유튜브 재생목록으로 열어요 (유튜브 앱 · 화면을 꺼도 계속)">${YT_MARK}<span>유튜브 재생목록</span></a>` : '';
-  // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 콘티에서만 · 손님 링크 제외
-  const mediaBtn = media && has && !scope.event ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 이 주일 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}"><button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
+  // 미디어팀에 메일 보내기 (콘티 + 악보 PDF 첨부) — 주일 외 예배는 자동 메일이 없어서 이 버튼으로만 · 손님 링크 제외
+  const mediaBtn = media && has ? `<form method="post" action="/conti/media-mail" class="cn-mediaform" onsubmit="return confirm('미디어팀(${esc(media.to)})에 ${scope.event ? `「${jsq(eventRow && eventRow['이름'] || '이 예배')}」` : '이 주일'} 콘티와 악보 PDF를 보낼까요?${media.last ? '\\n\\n이미 ' + esc(media.last) + '에 보냈어요. 바뀐 곳이 있으면 [변경] 메일로 가요.' : ''}')"><input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="date" value="${esc(date)}">${scope.event ? `<input type="hidden" name="event" value="${esc(scope.event)}">` : ''}<button type="submit" class="cn-mini">${ui.icon('send')} 미디어팀에 메일 보내기</button>${media.last ? `<small class="cn-mediasent">보냄 · ${esc(media.last)}</small>` : ''}</form>` : '';
   if (stage) return `${quickHtml({ team, scope, date, eventRow, w, liveHref, pkgHref })}
     <div class="c2-under"><!--v13-pline-->${offSaveHtml({ team, scope, date, pd })}<details class="c2-more"><summary>더 보기</summary><div class="cn-toolrow">${ytAllBtn(w, team)}${stageBtn}${kakaoBtn}${mediaBtn}</div>${w.conti.length && kakao ? `<details class="cn-kakaopv" data-cn-kakaopv><summary>카톡에 붙여 넣을 글 미리보기</summary><textarea readonly rows="12" data-cn-kakaotxt aria-label="카카오톡 콘티 요약">${esc(kakao)}</textarea></details>` : ''}</details></div>
     <div class="off-panel" data-off-panel hidden></div>
@@ -1955,12 +1955,12 @@ function buildPackageFor(app, team, scope) {
   });
 }
 
-/** 콘티 화면의 「미디어팀에 메일 보내기」 — 받는 주소 · 마지막으로 보낸 때 (손님 · 특별예배는 null) */
+/** 콘티 화면의 「미디어팀에 메일 보내기」 — 받는 주소 · 마지막으로 보낸 때 (손님은 null) */
 async function mediaInfo(ctx, team, scope) {
-  if (!ctx || !ctx.member || guestAccess.isGuest(ctx.member) || scope.event) return null;
+  if (!ctx || !ctx.member || guestAccess.isGuest(ctx.member)) return null;
   try {
     const mm = require('../lib/mediaMail');
-    const [to, last] = await Promise.all([mm.address(), mm.lastSent(team, scope.date)]);
+    const [to, last] = await Promise.all([mm.address(), mm.lastSent(team, mm.keyOf(scope.date, scope.event ? { ID: scope.event } : null))]);
     const when = last && last.at ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'America/Toronto', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(last.at)) : '';
     return { to, last: when };
   } catch (e) { return null; }
@@ -1968,12 +1968,13 @@ async function mediaInfo(ctx, team, scope) {
 router.post('/conti/media-mail', requireTeam, async (req, res) => {
   const b = req.body || {};
   const team = String(b.team || '').trim();
-  const date = week.normalizeDate(b.date);
-  const back = '/conti?team=' + encodeURIComponent(team) + '&date=' + encodeURIComponent(date);
-  if (!req.ctx.teams.includes(team) || guestAccess.isGuest(req.ctx.member)) return spa.redirect(req, res, back);
+  const evId = String(b.event || '').trim(), ev = evId ? await specialServiceById(team, evId) : null;      // 주일 외 예배
+  const date = ev ? ev['날짜'] : week.normalizeDate(b.date);
+  const back = '/conti?team=' + encodeURIComponent(team) + (ev ? '&event=' + encodeURIComponent(ev['ID']) : '&date=' + encodeURIComponent(date));
+  if (!req.ctx.teams.includes(team) || guestAccess.isGuest(req.ctx.member) || (evId && !ev)) return spa.redirect(req, res, back);
   const me = req.ctx.member, by = whoName(req);
   // PDF 를 만들고 보내는 데 30초~1분 — 화면은 바로 돌아가고, 끝나면 누른 사람에게 알림
-  require('../lib/mediaMail').sendAndTell(team, date, by + ' (콘티 화면)', me['이메일'], back);
+  require('../lib/mediaMail').sendAndTell(team, date, by + ' (콘티 화면)', me['이메일'], back, ev);
   spa.redirect(req, res, back + '&msg=' + encodeURIComponent('미디어팀에 보내는 중이에요 — 악보 PDF를 만드느라 1분쯤 걸려요. 다 보내면 알림이 와요.'));
 });
 
