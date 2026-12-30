@@ -6,7 +6,7 @@
 process.env.SESSION_SECRET = 'test-secret-'.repeat(4); process.env.NODE_ENV = 'test'; process.env.TZ='America/Toronto';
 const path = require('path'), http = require('http');
 const ROOT = process.env.HUB || path.join(__dirname, '..');
-const TEAM = 'Kairos', DATE = '2026-12-27';
+const TEAM = 'Kairos', DATE = '2030-01-06';
 const NAMES = ['내 영혼은 안전합니다', 'Way Maker', '주 은혜임을', 'Holy Forever', 'Amazing Grace'];
 const fid = (i) => 'DRIVEFILE' + String(i).padStart(4, '0') + 'xxxxxxxxxx';
 const DB = {

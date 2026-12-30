@@ -1115,8 +1115,41 @@
         var st = m.state(), b = Math.round(st.bpm);
         P.cfgSet('metro', curSongKey, { num: st.num, den: st.den, marks: st.marks.map(function (x) { return x === 3 ? 3 : x ? (x === 2 ? 2 : 1) : 0; }), count: mUi ? Math.min(2, mUi.count()) : 0, bpm: b });
         P.toast('BPM ' + b + ' 저장 — ' + curSongKey, false, 1300); say('BPM ' + b + ' 를 이 곡에 저장했습니다.');
-        setTimeout(syncAllStrips, 0); return true;
+        setTimeout(syncAllStrips, 0); askConti(b); return true;
       };
+      /** 2026-12-30 — 클릭에 저장한 BPM 이 콘티와 다르면 「콘티도 바꿀까요?」 를 물어보고 콘티(머리말 · PDF · 팀 화면)까지.
+          혼자 연습하던 속도가 그냥 들어가지 않게 꼭 물어봄. 나만 보기 · 고칠 권한이 없으면 묻지 않고 알려만 줌 */
+      var askEl = null;
+      function closeAsk() { if (askEl) { askEl.remove(); askEl = null; } }
+      P.on('close', closeAsk);
+      function askConti(b) {
+        closeAsk();
+        var i = -1; P.songs.forEach(function (x, k) { if (i < 0 && String(x.title || '') === curSongKey) i = k; });
+        if (P.song() && String(P.song().title || '') === curSongKey) i = P.songIdx();
+        var s = P.songs[i]; if (!s || !s.kind || !s.seq || P.opts.readOnly) return;
+        var own = P.cfgGet('song', s.title), was = String(s.bpm || '').trim(), mineBpm = !!(own && own.bpm != null);
+        if (!mineBpm && Number(was) === b) return;
+        if (!P.canTeam() || P.cfgLayer() !== 'team') { say('BPM ' + b + ' 를 내 클릭에만 저장했어요. 콘티는 ' + (P.canTeam() ? '「나만 보기」를 끄고 저장하면' : '팀장 · 인도자가') + ' 바꿀 수 있어요.'); return; }
+        askEl = doc.createElement('div'); askEl.className = 'ak-modal ak-bpmask'; askEl.setAttribute('role', 'presentation');
+        askEl.innerHTML = '<section class="ak-mbox" role="dialog" aria-modal="true" aria-labelledby="ak-bpmask-t"><div class="ak-bpmask-b"><b id="ak-bpmask-t">콘티 BPM도 바꿀까요?</b><p class="t">' + h(s.title) + '</p>' +
+          '<p class="n">' + (was && !mineBpm ? '<span>' + h(was) + '</span><i aria-label="에서">→</i>' : '') + '<strong>' + b + '</strong><small>BPM</small></p>' +
+          '<p class="d">콘티와 악보 머리말, PDF, 팀 모두의 화면에 반영돼요.</p></div>' +
+          '<div class="ak-bpmask-f"><button type="button" class="ak-btn" data-k="no">클릭만 저장</button><button type="button" class="ak-go k" data-k="yes">콘티도 바꾸기</button></div></section>';
+        ['pointerdown', 'pointerup', 'touchstart', 'wheel', 'keydown', 'keyup'].forEach(function (ev) { askEl.addEventListener(ev, function (e) { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Escape') closeAsk(); }, { passive: true }); });
+        askEl.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var t = e.target.closest ? e.target.closest('[data-k]') : null; if (!t) { if (e.target === askEl) closeAsk(); return; }
+          if (t.getAttribute('data-k') === 'no') { closeAsk(); P.toast('클릭에만 저장했어요. 콘티는 그대로예요.', false, 1800); return; }
+          t.disabled = true; t.textContent = '바꾸는 중…';
+          var at = P.songs.indexOf(s); if (at < 0) at = i;                                  // 묻는 사이에 곡 순서가 바뀌어도 그 곡에
+          P.saveSongInfo(at, { bpm: String(b) }, function (ok) {
+            if (ok) { closeAsk(); P.toast('콘티도 BPM ' + b + '로 바꿨어요', false, 2000); say('콘티도 BPM ' + b + ' 로 바꿨어요.'); }
+            else if (askEl) { t.disabled = false; t.textContent = '다시 하기'; }
+          }, true);
+        });
+        P.el.appendChild(askEl);
+        try { askEl.querySelector('[data-k="yes"]').focus({ preventScroll: true }); } catch (e) { /* 덤 */ }
+      }
       function saveMetroSoon() {
         if (applyingCfg || !curSongKey) return;
         saveKey = curSongKey; clearTimeout(saveT);

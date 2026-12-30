@@ -205,3 +205,10 @@ html body .pv:not(#_):has(.lp-note) .pv-toast { bottom: 108px; }
 /* ---------- 악보를 못 불러왔을 때 ---------- */
 html body .pv .pv-lderr { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.6; color: var(--ak-sub); }
 html body .pv .pv-lderr-b { height: 44px; padding: 0 20px; border: 0; border-radius: 13px; background: var(--ak-on); color: var(--ak-on-ink); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; pointer-events: auto; }
+
+/* 클릭 BPM 저장 → 콘티도 바꿀지 묻기 */
+html body .pv .ak-bpmask .ak-mbox { width: min(360px, calc(100% - 32px)); height: auto; min-height: 0; }
+html body .pv .ak-bpmask-b { padding: 24px 22px 18px; text-align: center; } html body .pv .ak-bpmask-b > b { font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+html body .pv .ak-bpmask-b p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: var(--ak-sub); word-break: keep-all; }
+html body .pv .ak-bpmask-b .n { display: flex; align-items: baseline; justify-content: center; gap: 10px; margin: 16px 0 12px; font-size: 24px; font-variant-numeric: tabular-nums; } html body .pv .ak-bpmask-b .n i { font-style: normal; font-size: 18px; } html body .pv .ak-bpmask-b .n strong { font-size: 40px; line-height: 1; font-weight: 800; color: #14474E; } html body .pv .ak-bpmask-b .n small { font-size: 14px; margin-left: -4px; }
+html body .pv .ak-bpmask-f { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 16px; } html body .pv .ak-bpmask-f button { width: 100%; min-height: 48px; margin: 0; justify-content: center; }
