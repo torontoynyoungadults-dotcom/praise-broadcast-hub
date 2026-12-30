@@ -11,7 +11,7 @@ let pass = 0, fail = 0; const fails = [];
 const ok = (c, m, x) => { if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; fails.push(m); console.log('  ✗ ' + m + (x !== undefined ? ' → ' + JSON.stringify(x) : '')); } };
 const TEAM = 'Kairos';
 const TABS = { '회원': [{ ID: 'm1', 이메일: 'lead@test', 이름: '김리더', 소속팀: TEAM, 역할: '팀원', 관리자여부: 'TRUE' }], '불가일정': [],
-  '특별예배': [{ ID: 'XMAS1', 팀ID: TEAM, 이름: '성탄절', 날짜: (new Date().getFullYear()) + '-12-25' }] };
+  '특별예배': [{ ID: 'XMAS1', 팀ID: TEAM, 이름: '성탄절', 날짜: require(path.join(ROOT, 'lib/weekUtil')).todayStr() }] };      // 오늘 — 다음 주일보다 앞이어도 보여야 함
 const rowsOf = (tab) => (TABS[tab] = TABS[tab] || []);
 const sheetsDbPath = require.resolve(path.join(ROOT, 'lib/sheetsDb'));
 require.cache[sheetsDbPath] = { id: sheetsDbPath, filename: sheetsDbPath, loaded: true, exports: new Proxy({
