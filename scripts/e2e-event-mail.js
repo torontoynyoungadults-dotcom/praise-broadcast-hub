@@ -87,6 +87,10 @@ const MAILS = []; let MAIL_FAIL = false; { const p = require.resolve(path.join(R
   await open(); ok(/꺼짐/.test(await page.textContent('#event-mail')), '꺼짐 표시'); await page.click('#event-mail form button'); await page.waitForFunction(() => /켜짐/.test((document.querySelector('#event-mail') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {}); ok(await em.enabled(), '켜기'); await open();
   ok(/신년 특별새벽기도회/.test(await page.textContent('#event-mail')) && /\[변경\] 메일을 보냈어요/.test(await page.textContent('#event-mail')) && /곧 보내요/.test(await page.textContent('#event-mail')), '예배마다 보낸 상태', await page.textContent('#event-mail'));
   if (SHOT) await page.locator('#event-mail').screenshot({ path: path.join(SHOT, 'ev-admin.png') });
+  await page.evaluate(() => { for (let e = document.querySelector('form[action="/admin/times"]'); e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; });
+  const tf = page.locator('form[action="/admin/times"]').first(); ok(await tf.locator('[name="worship_h"]').inputValue() === '11' && await tf.locator('[name="worship_m"]').inputValue() === '15', '관리 기본 시간도 목록으로');
+  if (SHOT) await tf.screenshot({ path: path.join(SHOT, 'times.png') });
+  await tf.locator('[name="practice_h"]').selectOption('19'); await tf.locator('[name="practice_m"]').selectOption('00'); await tf.locator('button').click(); await sleep(900); { const t = await require(path.join(ROOT, 'lib/timeSettings')).get(TEAM); ok(t.practice === '19:00' && t.worship === '11:15' && t.rehearsal === '10:35', '관리에서 저장', t); }
   const pv = await (await fetch(BASE + '/admin/event-mail/preview?team=' + TEAM + '&id=evtest00003')).text(); ok(/메일 미리보기/.test(pv) && /미디어팀, 조혜성/.test(pv), '미리보기'); ok(!errs.length, '화면 오류 없음', errs);
   if (SHOT) { await page.setViewportSize({ width: 640, height: 900 }); await page.goto('file://' + path.join(SHOT, 'ev-person.html')); await page.screenshot({ path: path.join(SHOT, 'ev-person.png'), fullPage: true }); }
   await br.close(); console.log(`통과 ${pass} · 실패 ${fail}`); process.exit(fail ? 1 : 0);

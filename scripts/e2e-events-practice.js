@@ -77,12 +77,15 @@ const dh = require(path.join(ROOT, 'lib/dateHead'));
   console.log('■ 추가할 때 연습 날짜'); await page.goto(U); await page.click('.e13-add > summary');
   await page.fill(A + '[name="이름"]', '신년 예배'); await page.fill(A + '[name="날짜"]', D); await page.locator(A + '[name="날짜"]').dispatchEvent('change');
   ok(await page.getAttribute(A + '[name="연습날짜"]', 'max') === D && await page.getAttribute(A + '[name="연습날짜"]', 'min') === plus(D, -28), '고를 수 있는 날 = 4주 전 ~ 당일');
-  await page.fill(A + '[name="연습날짜"]', P1); await page.fill(A + '[name="연습메모"]', '오후 7시 본당'); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '폰에서 옆으로 넘치지 않음'); await shot('ev-add'); await send(A);
+  await page.fill(A + '[name="연습날짜"]', P1); await page.selectOption(A + '[name="예배시간_h"]', '05'); await page.selectOption(A + '[name="예배시간_m"]', '30'); ok(await page.isDisabled(A + '[name="리허설시간_m"]'), '시를 안 고르면 분 칸 잠김'); await page.selectOption(A + '[name="연습시간_h"]', '19'); await page.fill(A + '[name="연습장소"]', '본당'); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '폰에서 옆으로 넘치지 않음'); await shot('ev-add'); await send(A);
   ok(ev().length === 1 && pr().length === 1 && pr()[0]['대상'] === 'ev-' + ev()[0]['ID'] && pr()[0]['날짜'] === P1 && pr()[0]['비고'] === '오후 7시 본당', '예배와 연습일이 함께 저장', pr());
   ok((await text()).includes('연습 ' + md(P1)) && (await text()).includes('오후 7시 본당'), '카드에 연습 날짜 · 장소'); await shot('ev-list');
 
+  ok(ev()[0]['예배시간'] === '05:30' && ev()[0]['리허설시간'] === '' && (await text()).includes('예배 오전 5시 30분'), '새벽 5시 30분이 오전으로', ev()[0]);
+  { rowsOf('찬양편성').push({ 팀ID: TEAM, 날짜: D, 행사ID: ev()[0]['ID'], 포지션: '드럼', 이름: '김리더' }); const cal = async () => (await fetch(BASE + '/cal/serve?team=' + TEAM + '&key=ev-' + ev()[0]['ID'] + '&kind=sun&to=ics')).text(), D8 = D.replace(/-/g, ''); let c = await cal();
+    ok(c.includes('DTSTART;TZID=America/Toronto:' + D8 + 'T053000') && c.includes('T070000'), '캘린더도 오전 5시 30분', c.slice(-700)); ev()[0]['예배시간'] = ''; c = await cal(); ok(c.includes('DTSTART;VALUE=DATE:' + D8) && !c.includes('T111500'), '시간을 안 정하면 하루 종일 일정 (주일 시간으로 안 들어감)', c.slice(-700)); ev()[0]['예배시간'] = '05:30'; }
   console.log('■ 고치기'); await page.goto(U); await page.click('.e13-edit summary'); await shot('ev-edit'); ok(await page.inputValue(E + '[name="연습날짜"]') === P1, '지금 연습 날짜가 채워져 있음');
-  const n0 = pr()[0]['ID']; await send(E); ok(pr().length === 1 && pr()[0]['ID'] === n0, '안 바꾸고 저장하면 그대로');
+  ok(await page.inputValue(E + '[name="예배시간_h"]') === '05' && await page.inputValue(E + '[name="예배시간_m"]') === '30' && await page.inputValue(E + '[name="연습시간_h"]') === '19' && await page.inputValue(E + '[name="연습장소"]') === '본당', '지금 시간이 골라져 있음'); const n0 = pr()[0]['ID']; await send(E); ok(pr().length === 1 && pr()[0]['ID'] === n0, '안 바꾸고 저장하면 그대로');
   await page.goto(U); await page.click('.e13-edit summary'); await page.fill(E + '[name="연습날짜"]', P2); await send(E); ok(pr().length === 1 && pr()[0]['날짜'] === P2, '날짜 바꾸기', pr());
   await page.goto(U); await page.click('.e13-edit summary'); await page.check(E + '[name="연습없음"]'); ok(await page.isDisabled(E + '[name="연습날짜"]'), '「따로 연습하지 않아요」 → 칸 잠김'); await send(E); ok(/연습 없음/.test(await text()), '연습 없음', pr());
   await page.goto(U); await page.click('.e13-edit summary'); await page.uncheck(E + '[name="연습없음"]'); await page.fill(E + '[name="연습날짜"]', ''); await send(E); ok(pr().length === 0 && /연습 미정/.test(await text()), '비우면 연습 미정', pr());

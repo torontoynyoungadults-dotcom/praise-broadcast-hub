@@ -54,6 +54,14 @@ require.cache[honPath] = { id: honPath, filename: honPath, loaded: true, exports
   await page.waitForFunction(() => typeof stDay === 'function' && window.ST && ST.rows && ST.rows.length, null, { timeout: 15000 }).catch(() => {});
   const key = await page.evaluate(() => { const r = (ST.rows || []).find((x) => x.event); return r ? r.key : ''; });
   ok(!!key, '스케줄에 성탄절 줄이 있음', key);
+  // 연습일 창 — 시간은 목록에서
+  await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate((k) => stPractice(k), key); await sleep(400);
+  await page.selectOption('#prH', '05'); await page.selectOption('#prM', '30'); await page.fill('#prPlace', '소예배실');
+  if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '-sheet.png' });
+  ok(await page.evaluate(() => { const s = document.querySelector('.yc-sh') || document.body, r = [...document.querySelectorAll('#prH, #prM, #prPlace')].map((x) => x.getBoundingClientRect()); return r.every((x) => x.left >= 0 && x.right <= innerWidth && x.height >= 40); }), '연습 시간 두 칸이 폰 안에');
+  await page.evaluate((k) => stPracSave(k, 'set'), key); await sleep(900); ok(rowsOf('연습일정').some((r) => r['비고'] === '오전 5시 30분 소예배실'), '연습 시간 · 장소 저장', rowsOf('연습일정'));
+  await page.evaluate((k) => stPractice(k), key); await sleep(400); ok(await page.evaluate(() => el('prH').value + ':' + el('prM').value + ' ' + el('prPlace').value) === '05:30 소예배실', '다시 열면 그대로 골라져 있음');
+  await page.evaluate(() => YC.close()); await page.setViewportSize({ width: 1024, height: 1366 }); await sleep(200);
   await page.evaluate((k) => stDay(k), key); await sleep(400);
   ok(await page.evaluate(() => !!document.querySelector('.s13-evdel button') && /스케줄에서 빼기/.test(document.querySelector('.s13-evdel button').textContent)), '날짜를 누른 창에 「이 날 스케줄에서 빼기」 (관리자)');
   await page.evaluate(() => document.querySelector('.s13-evdel button').click());

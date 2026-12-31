@@ -1452,13 +1452,14 @@ router.get('/conti', requireTeam, async (req, res) => {
 /** 내가 서는 예배(주일 · 행사) 당일 일정 — 리허설 모임부터 예배 끝(시작 + 1시간 30분)까지 */
 function serveEvent(team, t, st, ts, evRow, base) {
   const isEv = !!t.event, tname = practiceView.targetName(t);
-  const worship = timeSettings.parse(evRow && evRow['예배시간']) || ts.worship;
-  const meet = timeSettings.parse(evRow && evRow['리허설시간']) || (isEv ? '' : ts.rehearsal) || worship;
+  const evW = timeSettings.parse(evRow && evRow['예배시간']), evR = timeSettings.parse(evRow && evRow['리허설시간']), allDay = isEv && !evW && !evR;      // 주일 외 예배에 주일 시간을 쓰지 않음
+  const worship = evW || (isEv ? evR : ts.worship) || '00:00';
+  const meet = evR || (isEv ? '' : ts.rehearsal) || worship;
   const [h, m] = worship.split(':').map(Number), em = Math.min(23 * 60 + 59, h * 60 + m + 90);
   const end = `${String(Math.floor(em / 60)).padStart(2, '0')}:${String(em % 60).padStart(2, '0')}`;
   const url = base + contiUrl(team, { event: t.event, date: t.date });
-  return { title: `${team} ${isEv ? t.name : '주일예배'} 찬양${st.pos.length ? ' (' + st.pos.join(' · ') + ')' : ''}`, date: t.date, time: meet, end, place: ts.place || '',
-    details: [meet !== worship ? `리허설 모임 ${timeSettings.fmt(meet)} · 예배 ${timeSettings.fmt(worship)}` : `예배 ${timeSettings.fmt(worship)}`, st.pos.length ? '내 포지션: ' + st.pos.join(' · ') : '', '콘티: ' + url].filter(Boolean).join('\n'),
+  return { title: `${team} ${isEv ? t.name : '주일예배'} 찬양${st.pos.length ? ' (' + st.pos.join(' · ') + ')' : ''}`, date: t.date, time: allDay ? '' : meet, end: allDay ? '' : end, allDay, place: ts.place || '',
+    details: [allDay ? '예배 시간은 아직 안 정했어요' : isEv && !evW ? `리허설 모임 ${timeSettings.fmt(meet)} · 예배 시간은 아직 안 정했어요` : meet !== worship ? `리허설 모임 ${timeSettings.fmt(meet)} · 예배 ${timeSettings.fmt(worship)}` : `예배 ${timeSettings.fmt(worship)}`, st.pos.length ? '내 포지션: ' + st.pos.join(' · ') : '', '콘티: ' + url].filter(Boolean).join('\n'),
     url, alarm: `${tname} 찬양`, uid: `serve-${t.key}-${team.replace(/[^A-Za-z0-9가-힣]/g, '')}@praise-broadcast-hub` };
 }
 

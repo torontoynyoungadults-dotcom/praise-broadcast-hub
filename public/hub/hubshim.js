@@ -312,7 +312,8 @@ function stPractice(key) {
     (fri.length ? '<div class="prfri">' + fri.map(function (f, i) {
       return '<button type="button" class="chipbtn" onclick="el(\'prDate\').value=\'' + f + '\';stPracSync(\'' + esc(jsq(key)) + '\')">' + (i === 0 ? '직전 ' : '') + '금 ' + md(f) + '</button>';
     }).join('') + '</div>' : '') +
-    '<div class="f"><label>메모 <span class="gsnote">선택 — 장소 · 시간 등</span></label><input type="text" id="prNote" maxlength="60" value="' + esc(p.note || '') + '" placeholder="예: 오후 7시 · 본당"></div>' +
+    '<div class="f"><label>연습 시간 <span class="gsnote">캘린더 · 안내 메일에 들어가요</span></label>' + prPick(prSplit(p.note).time) + '</div>' +
+    '<div class="f"><label for="prPlace">연습 장소</label><input type="text" id="prPlace" maxlength="40" value="' + esc(prSplit(p.note).place) + '" placeholder="예: 본당"></div>' +
     (chk ? '<div class="f"><label>같은 날 연습하는 다른 예배도 <span class="gsnote">체크하면 함께 저장돼요</span></label><div class="prlist">' + chk + '</div></div>' : '') +
     '<div class="yc-acts"><button type="button" class="btn accent" onclick="stPracSave(\'' + esc(jsq(key)) + '\',\'set\')">저장</button></div>' +
     '<div class="yc-acts" style="margin-top:8px;">' +
@@ -320,6 +321,26 @@ function stPractice(key) {
       (p.none ? '' : '<button type="button" class="btn" onclick="stPracSave(\'' + esc(jsq(key)) + '\',\'none\')">' + (r.event ? '연습 없음' : '이 주는 연습 없음') + '</button>') + '</div>' +
     '<p class="msg" id="prMsg"></p>', {});
   stPracSync(key);
+}
+/* 연습 시간 고르기 — lib/timeSettings.js 의 pick · splitNote · fmt 와 같은 약속. 저장은 예전처럼 "오후 7시 본당" 한 줄 */
+function prFmt(t) { var m = /^(\d{2}):(\d{2})$/.exec(t || ''); if (!m) return ''; var h = +m[1]; return (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + '시' + (+m[2] ? ' ' + (+m[2]) + '분' : ''); }
+function prSplit(note) {
+  var s = String(note || '').trim(), m = /((?:오전|오후|저녁|낮|밤|아침|새벽)\s*)?(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분|\s*(반))?)/.exec(s);
+  if (!m || +m[2] > 23) return { time: '', place: s };
+  var w = m[1] || '', h = +m[2], mi = m[3] || m[4] || (m[5] ? '30' : '00'), am = /오전|아침|새벽/.test(w) || (/밤/.test(w) && h === 12), pm = !am && (!!w || (h >= 1 && h <= 6));
+  if (pm && h < 12) h += 12; else if (am && h === 12) h = 0;
+  return { time: ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2), place: (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/\s+/g, ' ').replace(/^[\s·,-]+|[\s·,-]+$/g, '').trim() };
+}
+function prPick(t) {
+  var h = t ? +t.slice(0, 2) : -1, mi = t ? +t.slice(3) : 0, a = '<option value="">안 정함</option>', b = '', ms = [], p2 = function (n) { return ('0' + n).slice(-2); };
+  for (var i = 0; i < 24; i++) { var x = (i + 5) % 24; a += '<option value="' + p2(x) + '"' + (x === h ? ' selected' : '') + '>' + (x === 0 ? '밤 12시' : x === 12 ? '낮 12시' : (x < 12 ? '오전 ' : '오후 ') + (x % 12) + '시') + '</option>'; }
+  for (var k = 0; k < 60; k += 5) ms.push(k); if (ms.indexOf(mi) < 0) ms.push(mi);
+  ms.sort(function (c, d) { return c - d; }).forEach(function (c) { b += '<option value="' + p2(c) + '"' + (c === mi ? ' selected' : '') + '>' + p2(c) + '분</option>'; });
+  return '<span class="tpick" data-tpick><select id="prH" aria-label="연습 시간 — 시">' + a + '</select><select id="prM" aria-label="연습 시간 — 분"' + (h < 0 ? ' disabled' : '') + '>' + b + '</select></span>';
+}
+function prNoteNow(key) {
+  var r = stRow(key), old = String(r && r.practice && r.practice.note || ''), o = prSplit(old), t = val('prH') ? val('prH') + ':' + (val('prM') || '00') : '', pl = val('prPlace');
+  return t === o.time && pl === o.place ? old : [prFmt(t), pl].filter(Boolean).join(' ');                 // 안 바꿨으면 적어 둔 글 그대로
 }
 /** 고른 연습 날짜가 다른 예배의 범위(그 예배 당일 ~ 28일 전) 밖이면 그 예배 체크를 막음 */
 function stPracSync(key) {
@@ -334,7 +355,7 @@ function stPracSync(key) {
 function stPracSave(key, mode) {
   var body = { mode: mode };
   if (mode === 'set') {
-    body.date = val('prDate'); body.note = val('prNote');
+    body.date = val('prDate'); body.note = prNoteNow(key);
     if (!body.date) { say('prMsg', '날짜를 골라주세요.', 'err'); return; }
     body.also = Array.prototype.map.call(document.querySelectorAll('.prchk input:checked'), function (c) { return c.value; });
   }

@@ -487,3 +487,10 @@ html body .mm14-f select, html body .mm14-f input { box-sizing: border-box; widt
 .ch-who { display: inline-flex; align-items: center; min-height: 26px; padding: 0 9px; margin: 0 6px; background: #F1EFE8; font-size: 12.5px; font-weight: 700; color: #5C635F; } .ch-who.on { background: #E3EEEA; color: #1F4A3F; }
 .ch-insed { display: inline-block; } .ch-insed[open] { flex: 1 1 100%; order: 5; } .ch-insed > summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; padding: 0 8px; font-size: 13px; font-weight: 600; color: #1F4A3F; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
 .ph-songsheet:has(.ch-insed) { display: flex; flex-wrap: wrap; align-items: center; }
+
+/* 시간 고르기 — 시 · 분 두 칸 (주일 외 예배 · 스케줄표 연습일 · 관리 기본 시간) */
+.tpick.tpick { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 8px; width: 100%; max-width: 360px; }
+html body .tpick.tpick select { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 100%; min-width: 0; height: 48px; margin: 0; padding: 0 32px 0 12px; font: inherit; font-size: 16px; font-weight: 600; color: #17201C; border: 1px solid #CFCDC6; border-radius: 0; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2317201C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center !important; background-size: 12px 8px !important; cursor: pointer; }
+html body .tpick.tpick select:focus-visible { outline: 2px solid #17201C; outline-offset: 1px; } html body .tpick.tpick select:disabled { background-color: #F2F1EE !important; color: #8B918D; opacity: 1; cursor: default; }
+.tf { display: grid; gap: 5px; min-width: 0; font-size: 14px; color: #4C5650; } .e14-form .tf { grid-column: 1 / -1; } .e14-form > .tn { grid-column: 1 / -1; margin: -4px 0 0; font-size: 13px; line-height: 1.55; color: #5C6660; word-break: keep-all; }
+@media (min-width: 700px) { .e14-form .tf { grid-column: span 2; } }

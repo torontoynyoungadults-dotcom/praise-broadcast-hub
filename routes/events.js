@@ -46,16 +46,19 @@ const tsub = (s) => { const a = []; if (s['예배시간']) a.push('예배 ' + ti
 /** 추가 · 고치기 칸 — s: 고칠 예배(없으면 새로), p: 지금 연습일(lib/practice.js practiceFor). 연습일은 스케줄표에서 바꾸는 것과 같은 곳('연습일정')에 저장 */
 function eventForm(team, s, p) {
   const w = s ? prac.windowOf(s['날짜']) : null, set = p && !p.none && !p.unset && p.date;
+  const tp = (label, input) => `<div class="tf"><span aria-hidden="true">${label}</span>${input}</div>`, note = timeSettings.splitNote(set ? p.note : '');
   const f = (label, input, cls) => `<label class="${cls || ''}"><span>${label}</span>${input}</label>`;
   return `<form method="post" action="/events/add" class="e14-form" data-ev-form>
         ${s ? `<input type="hidden" name="__row" value="${s.__row}">` : ''}<input type="hidden" name="team" value="${esc(team)}"><input type="hidden" name="연습칸" value="1">
         ${f('예배 이름', `<input type="text" name="이름" list="ph-special-suggest" value="${esc(s ? s['이름'] : '')}" placeholder="예: 성탄절 예배" maxlength="40" required>`, 'w')}
         ${f('예배 날짜', `<input type="date" name="날짜" value="${esc(s ? s['날짜'] : '')}" required>`)}
-        ${f('예배 시간', `<input type="text" name="예배시간" value="${esc(s ? timeSettings.fmt(s['예배시간']) : '')}" placeholder="예: 오후 5시" maxlength="20">`)}
-        ${f('당일 리허설 시간', `<input type="text" name="리허설시간" value="${esc(s ? timeSettings.fmt(s['리허설시간']) : '')}" placeholder="예: 오후 4시" maxlength="20">`)}
+        ${tp('예배 시간', timeSettings.pick('예배시간', s && s['예배시간'], { label: '예배 시간' }))}
+        ${tp('당일 리허설 시간', timeSettings.pick('리허설시간', s && s['리허설시간'], { label: '당일 리허설 시간' }))}
+        <p class="tn">여기서 고른 시간이 캘린더와 안내 메일에 그대로 들어가요. 예배 시간을 안 정하면 캘린더에는 하루 종일 일정으로 들어가요.</p>
         <fieldset><legend>연습</legend>
           ${f('연습 날짜', `<input type="date" name="연습날짜" value="${esc(set ? p.date : '')}"${w ? ` min="${w[0]}" max="${w[1]}"` : ''}${p && p.none ? ' disabled' : ''}>`)}
-          ${f('연습 시간 · 장소', `<input type="text" name="연습메모" value="${esc(set ? p.note : '')}" placeholder="예: 오후 7시 본당" maxlength="60"${p && p.none ? ' disabled' : ''}>`)}
+          ${tp('연습 시간', timeSettings.pick('연습시간', note.time, { label: '연습 시간', disabled: p && p.none }))}
+          ${f('연습 장소', `<input type="text" name="연습장소" value="${esc(note.place)}" placeholder="예: 본당" maxlength="40"${p && p.none ? ' disabled' : ''}>`)}
           <label class="ck"><input type="checkbox" name="연습없음" value="1"${p && p.none ? ' checked' : ''}><span>따로 연습하지 않아요</span></label>
           <p>아직 모르면 비워 두세요. 「연습 미정」으로 보이고 나중에 정할 수 있어요. 예배 당일부터 4주 전까지 고를 수 있어요.</p>
         </fieldset>
@@ -144,8 +147,10 @@ router.get('/events', requireTeam, async (req, res) => {
 
 /** 연습 날짜 저장 — 바뀐 것이 있을 때만 (스케줄표의 연습일 바꾸기와 같은 함수라 변경 기록도 남음). 못 저장하면 false */
 async function savePractice(ctx, team, id, date, b) {
-  const key = 'ev-' + id, d = String(b['연습날짜'] || '').trim(), note = String(b['연습메모'] || '').trim().slice(0, 60);
+  const key = 'ev-' + id, d = String(b['연습날짜'] || '').trim(), split = b['연습시간_h'] !== undefined || b['연습장소'] !== undefined;
+  let note = (split ? timeSettings.joinNote(timeSettings.from(b, '연습시간'), b['연습장소']) : String(b['연습메모'] || '')).trim().slice(0, 60);
   const now = prac.practiceFor(key, date, (await sheetsDb.readAll('연습일정', { fresh: true })).filter((r) => r['팀ID'] === team), '');
+  if (split) { const o = timeSettings.splitNote(now.note); if (timeSettings.joinNote(o.time, o.place) === note) note = now.note; }      // 안 바꿨으면 적어 둔 글 그대로
   const want = b['연습없음'] ? { mode: 'none' } : d ? { mode: 'set', date: d, note } : { mode: 'reset' };
   if (want.mode === 'none' ? now.none : want.mode === 'set' ? now.date === d && !now.none && now.note === note : now.auto || (now.unset && !now.none)) return true;
   try { await require('../lib/hubApi').FNS.worshipPracticeSet({ team, name: String(ctx.member['이름'] || ''), canEdit: true, admin: true }, key, want); return true; }
@@ -159,8 +164,7 @@ router.post('/events/add', requireTeam, async (req, res) => {
   const date = week.normalizeDate(b['날짜']);
   const name = String(b['이름'] || '').trim();
   const editRow = Number(b.__row) || 0;
-  const tm = (v) => timeSettings.parse(v);
-  const wt = tm(b['예배시간']), rt = tm(b['리허설시간']);
+  const wt = timeSettings.from(b, '예배시간'), rt = timeSettings.from(b, '리허설시간');
   let id = '', pracOk = true;
   if (date && name && req.ctx.teams.includes(team)) {
     if (editRow) {

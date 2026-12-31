@@ -99,9 +99,9 @@ router.get('/admin', requireMember, async (req, res) => {
     return `<form method="post" action="/admin/times" class="ph-list-item" style="flex-direction:column;align-items:stretch;gap:8px;">
       <div class="ph-li-title">${esc(t['팀명'])}</div>
       <input type="hidden" name="team" value="${esc(t['팀명'])}">
-      <label class="ph-sub" style="margin:0;">예배 시간 <input type="text" name="worship" value="${esc(timeSettings.fmt(v.worship))}" placeholder="예: 오전 11시 15분" maxlength="20" style="width:11em;"></label>
-      <label class="ph-sub" style="margin:0;">주일 당일 리허설 모임 <input type="text" name="rehearsal" value="${esc(timeSettings.fmt(v.rehearsal))}" placeholder="예: 오전 11시 15분" maxlength="20" style="width:11em;"></label>
-      <label class="ph-sub" style="margin:0;">기본 연습 시간 <input type="text" name="practice" value="${esc(timeSettings.fmt(v.practice))}" placeholder="예: 오전 11시 15분" maxlength="20" style="width:11em;"></label>
+      <div class="tf"><span aria-hidden="true">예배 시간</span>${timeSettings.pick('worship', v.worship, { label: '예배 시간', need: true })}</div>
+      <div class="tf"><span aria-hidden="true">주일 당일 리허설 모임</span>${timeSettings.pick('rehearsal', v.rehearsal, { label: '주일 당일 리허설 모임', need: true })}</div>
+      <div class="tf"><span aria-hidden="true">기본 연습 시간</span>${timeSettings.pick('practice', v.practice, { label: '기본 연습 시간', need: true })}</div>
       <label class="ph-sub" style="margin:0;">연습 장소 <input type="text" name="place" value="${esc(v.place)}" maxlength="30" placeholder="예: 본당"></label>
       <button class="ph-btn pri" type="submit">저장</button>
     </form>`; }).join('');
@@ -540,7 +540,7 @@ router.post('/admin/times', requireMember, async (req, res) => {
   const b = req.body || {};
   const team = String(b.team || '').trim();
   const t = team ? await sheetsDb.findOne('찬양팀', '팀명', team) : null;
-  if (t) { try { await timeSettings.save(team, { worship: b.worship, rehearsal: b.rehearsal, practice: b.practice, place: b.place }); } catch (e) { console.error('[시간 설정 저장 실패]', e.message); } }
+  if (t) { try { await timeSettings.save(team, { worship: timeSettings.from(b, 'worship'), rehearsal: timeSettings.from(b, 'rehearsal'), practice: timeSettings.from(b, 'practice'), place: b.place }); } catch (e) { console.error('[시간 설정 저장 실패]', e.message); } }
   spa.redirect(req, res, '/admin');
 });
 
