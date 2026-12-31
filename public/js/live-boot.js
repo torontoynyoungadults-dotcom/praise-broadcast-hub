@@ -132,6 +132,7 @@
     var api = window.YNPractice.open({
       token: B.token, room: B.room, me: B.me, sheets: B.sheets || [], songs: B.songs || [], start: urlStart().id, startPage: urlStart().page,
       canEdit: !B.ro, readOnly: !!B.ro, callServer: callServer, legacySplit: true, sheetFix: B.ro || B.guest ? null : sheetFixApi(), recs: B.recs || [], lineup: B.lineupPos || [], roomLabel: B.roomLabel || '',
+      mySheets: B.ro || B.guest ? null : B.mySheets,
       onClose: leave, holdView: true
     });
     setTimeout(warmBack, 1500);

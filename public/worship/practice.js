@@ -110,7 +110,40 @@
        필기 좌표는 페이지 전체 기준(0~1)이라 줄여도 필기 위치 · 다른 사람 화면과의 동기화는 그대로입니다. */
   var BYTES = new Map(), BYTE_MAX = 12, IMG_MAX = 2800, PROG = {};          // v9.9 — 6 → 12 (한 주 악보 전부를 기억해 두어 2 · 3번째 악보도 바로)
   function mbText(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB'; }
+  /* 2026-12-31 — 「나만 보는 악보」 바로 뜨게
+     · 방금 고른 파일은 서버에 올리기를 기다리지 않고 이 기기의 파일로 바로 엽니다. 다 올라가면 임시 번호(~local-…)를 진짜 악보 번호로 바꿉니다
+     · 내 악보 목록은 기기에 기억해 두어(사람 · 예배마다) 라이브 악보를 열자마자 보이고, 서버 목록이 오면 맞춥니다 */
+  var LOCALB = new Map(), localSeq = 0, MINE_KEY = 'yn.mine.list.v1';
+  function isLocalId(id) { return String(id == null ? '' : id).indexOf('~local-') === 0; }
+  function mineWho(o) { var t = (o.me || '') + '|' + (o.legacySplit ? 'hub' : String(o.token || '').slice(0, 24)), n = 0; for (var i = 0; i < t.length; i++) n = (n * 31 + t.charCodeAt(i)) | 0; return (n >>> 0).toString(36) + '|' + (o.room || ''); }
+  function mineAll() { try { var a = JSON.parse(root.localStorage.getItem(MINE_KEY) || '{}'); return a && typeof a === 'object' ? a : {}; } catch (e) { return {}; } }
+  function mineListGet(o) { if (o.legacySplit) return null; var e = mineAll()[mineWho(o)]; return e && Array.isArray(e.l) ? e.l : null; }      // (찬양방송팀 허브는 화면을 열 때 서버가 목록을 함께 줌)
+  function mineListPut(o, list) {
+    if (o.legacySplit || !o.token || !o.room) return;
+    try {
+      var a = mineAll(), k = mineWho(o); delete a[k];
+      if (list.length) a[k] = { at: Date.now(), l: list.map(function (x) { return { id: x.id, name: x.name }; }) };
+      Object.keys(a).sort(function (x, y) { return (a[y].at || 0) - (a[x].at || 0); }).slice(30).forEach(function (x) { delete a[x]; });
+      root.localStorage.setItem(MINE_KEY, JSON.stringify(a));
+    } catch (e) { /* 저장이 막혀도 서버 목록으로 */ }
+  }
+  /** 콘티 화면이 한가할 때 — 내 악보 목록과 그 파일을 미리 (라이브 악보를 처음 여는 기기에서도 바로) */
+  function warmMine(o) {
+    if (!o || !o.token || !o.room || !o.callServer) return;
+    o.callServer('worshipMySheets', [o.token, o.room], function (r) {
+      if (!r || !Array.isArray(r.sheets)) return; mineListPut(o, r.sheets);
+      r.sheets.slice(0, 3).reduce(function (p, x) { return p.then(function () { return sheetBytes(x.id).catch(function () { /* 덤 */ }); }); }, Promise.resolve());
+    }, function () { /* 덤 */ });
+  }
+  /** 방금 올린 악보를 이 기기의 악보 보관함(서비스워커)에도 — 다음에 열 때 다시 받지 않게 */
+  function keepOnDevice(id, buf, type) {
+    if (!root.caches) return;
+    ['yn-sheets-v1', 'ph-sheets-v1'].forEach(function (nm) {
+      root.caches.has(nm).then(function (y) { if (y) return root.caches.open(nm).then(function (c) { return c.put('/sheet/' + encodeURIComponent(id), new Response(buf, { headers: { 'Content-Type': type, 'Content-Length': String(buf.byteLength) } })); }); }).catch(function () { /* 덤 */ });
+    });
+  }
   function sheetBytes(id) {
+    if (isLocalId(id)) return LOCALB.get(id) || Promise.reject(new Error('이 악보를 찾을 수 없습니다.'));
     var hit = BYTES.get(id);
     if (hit) { BYTES.delete(id); BYTES.set(id, hit); return hit; }
     var p = root.fetch('/sheet/' + encodeURIComponent(id), { credentials: 'same-origin' }).then(function (r) {
@@ -419,7 +452,7 @@
     }
 
     function canMine() { return !!(opts.callServer && opts.token && S.room && !opts.readOnly); }
-    function sheetOptText(s, i) { return (s.mine ? '🔒 ' : '') + h(s.label || s.name || ('악보 ' + (i + 1))) + (s.mine ? ' (나만)' : ''); }
+    function sheetOptText(s, i) { return (s.mine ? '🔒 ' : '') + h(s.label || s.name || ('악보 ' + (i + 1))) + (s.mine ? (s.up === 'fail' ? ' (저장 안 됨)' : ' (나만)') : ''); }
     /** v9.8 — 지금 곡의 악보 후보 { idx, id, page, how } 목록 · 쓰는 악보 (계산이 안 되면 빈 목록) */
     function songSheetsNow() {
       var cs = S.songIdx; if (!PICK || cs < 0 || !songs[cs]) return null;
@@ -435,7 +468,7 @@
         body += '<optgroup label="' + h((cs + 1) + '. ' + songs[cs].title + ' 의 악보') + '">' + g.cands.map(function (c) {
           inSong[c.idx] = 1; var chosen = g.chosen && g.chosen.idx === c.idx;
           return '<option value="' + c.idx + '">' + (chosen ? (pin && pin.id === sheets[c.idx].id ? '✓ ' : '자동 · ') : '') + nm(sheets[c.idx]) + (c.page > 1 ? ' · ' + c.page + '페이지~' : '') + '</option>';
-        }).join('') + mineL.map(function (m) { inSong[m.idx] = 1; return '<option value="' + m.idx + '">🔒 ' + nm(sheets[m.idx]) + ' (나만)</option>'; }).join('') +
+        }).join('') + mineL.map(function (m) { inSong[m.idx] = 1; return '<option value="' + m.idx + '">🔒 ' + nm(sheets[m.idx]) + (sheets[m.idx].up === 'fail' ? ' (저장 안 됨)' : ' (나만)') + '</option>'; }).join('') +
           (g.cands.length || mineL.length ? '' : '<option value="__none" disabled>이 곡에 붙은 악보가 없어요</option>') + '</optgroup>';
         var outs = [], rest = [];
         sheets.forEach(function (x, i) { if (inSong[i]) return; (an.rank[x.id] == null && an.alt[x.id] == null ? outs : rest).push('<option value="' + i + '">' + sheetOptText(x, i) + '</option>'); });
@@ -497,7 +530,7 @@
       var mine = sheets.filter(function (x) { return x.mine; }), lst = minePanel.querySelector('.pv-mp-list');
       var ms = minePanel.querySelector('.pv-mp-songsel'), sl = minePanel.querySelector('.pv-mp-songl');      // 2026-11 — 올리기 전에 붙일 곡 (기본 = 지금 곡)
       if (ms) { ms.innerHTML = songOpts(S.songIdx >= 0 ? S.songIdx : -1); sl.style.display = songs.length ? '' : 'none'; }
-      lst.innerHTML = mine.length ? mine.map(function (x) { return '<div class="pv-mp-row"><button type="button" class="pv-mp-open" data-id="' + h(x.id) + '">🔒 ' + h(x.name || '악보') + '</button>' + (songs.length ? '<select class="pv-sel pv-mp-att" data-id="' + h(x.id) + '" aria-label="' + h(x.name || '악보') + ' 를 붙일 곡">' + songOpts(sheetSongIdx(x)) + '</select>' : '') + '<button type="button" class="pv-mp-del" data-id="' + h(x.id) + '" aria-label="지우기">지우기</button></div>'; }).join('') : '<p class="pv-mp-p">아직 올린 악보가 없어요.</p>';
+      lst.innerHTML = mine.length ? mine.map(function (x) { return '<div class="pv-mp-row"><button type="button" class="pv-mp-open" data-id="' + h(x.id) + '">🔒 ' + h(x.name || '악보') + (x.up === 'up' ? ' · 저장 중…' : x.up === 'fail' ? ' · 저장 안 됨' : '') + '</button>' + (x.up === 'fail' ? '<button type="button" class="pv-btn2 pv-mp-retry" data-id="' + h(x.id) + '">다시 올리기</button>' : '') + (songs.length && x.up !== 'fail' ? '<select class="pv-sel pv-mp-att" data-id="' + h(x.id) + '" aria-label="' + h(x.name || '악보') + ' 를 붙일 곡">' + songOpts(sheetSongIdx(x)) + '</select>' : '') + '<button type="button" class="pv-mp-del" data-id="' + h(x.id) + '" aria-label="지우기">지우기</button></div>'; }).join('') : '<p class="pv-mp-p">아직 올린 악보가 없어요.</p>';
     }
     function openMinePanel() { paintMinePanel(); minePanel.hidden = false; }
     minePanel.addEventListener('change', function (e) {
@@ -509,19 +542,40 @@
       if (b.classList.contains('pv-mp-x')) { minePanel.hidden = true; return; }
       var id = b.getAttribute('data-id'), i = -1; sheets.forEach(function (x, k) { if (x.id === id) i = k; });
       if (b.classList.contains('pv-mp-open') && i >= 0) { minePanel.hidden = true; loadSheet(i, 1, false); }
+      else if (b.classList.contains('pv-mp-retry') && i >= 0) { mineUpload(sheets[i]); paintMinePanel(); }
       else if (b.classList.contains('pv-mp-del') && i >= 0) delMine(sheets[i]);
     });
     function addMineSheets(list, openId) {
       var had = {}; sheets.forEach(function (x) { had[x.id] = x; });
       var cur = sheets[S.sheetIdx];
-      (list || []).forEach(function (x) { if (x && x.id && !had[x.id]) { sheets.push({ id: x.id, name: x.name || '나만 보는 악보', mine: true }); had[x.id] = 1; } });
+      (list || []).forEach(function (x) { if (x && x.id && !had[x.id]) { sheets.push(x.up ? x : { id: x.id, name: x.name || '나만 보는 악보', mine: true }); had[x.id] = 1; } });
       var next = orderByConti(sheets.slice()); sheets.length = 0; next.forEach(function (x) { sheets.push(x); });
       S.sheetIdx = Math.max(0, sheets.indexOf(cur)); paintSheetSel(); P.emit('sheets', sheets.slice(), []);
       if (openId) { var i = -1; sheets.forEach(function (x, k) { if (x.id === openId) i = k; }); if (i >= 0) loadSheet(i, 1, false); }
     }
     function loadMine() {
       if (!canMine() || S.mineAsked) return; S.mineAsked = true;                       // v9.9 — 한 번만 (첫 악보를 그린 뒤 · 늦어도 4초 뒤)
-      opts.callServer('worshipMySheets', [opts.token, S.room], function (r) { if (!S.dead && r && Array.isArray(r.sheets)) addMineSheets(r.sheets); }, function () { /* 없으면 그대로 */ });
+      opts.callServer('worshipMySheets', [opts.token, S.room], function (r) { if (!S.dead && r && Array.isArray(r.sheets)) syncMine(r.sheets); }, function () { /* 없으면 그대로 */ });
+    }
+    /** 열자마자 — 콘티 화면이 준 목록이나 기기에 기억해 둔 목록으로 먼저 보여 줌 */
+    function seedMine() {
+      if (!canMine()) return; var l = Array.isArray(opts.mySheets) ? opts.mySheets : mineListGet(opts);
+      if (l && l.length) { addMineSheets(l); warmMineFiles(); }
+    }
+    /** 서버 목록에 맞춤 — 새것은 넣고, 다른 기기에서 지운 것은 뺌 (보고 있는 것 · 방금 올린 것은 그대로) */
+    function syncMine(list) {
+      var ok = {}, cur = sheets[S.sheetIdx], had = {}, gone = false; list.forEach(function (x) { if (x && x.id) ok[x.id] = 1; });
+      for (var i = sheets.length - 1; i >= 0; i--) { var x = sheets[i]; if (x.mine && !x.up && !x.fresh && !ok[x.id] && x !== cur) { sheets.splice(i, 1); gone = true; } else had[x.id] = 1; }
+      if (gone) S.sheetIdx = Math.max(0, sheets.indexOf(cur));
+      if (gone || list.some(function (y) { return y && y.id && !had[y.id]; })) addMineSheets(list);
+      mineRemember(); warmMineFiles();
+    }
+    function mineRemember() { mineListPut(opts, sheets.filter(function (x) { return x.mine && !isLocalId(x.id); })); }
+    /** 내 악보 파일은 미리 받아 둠 → 누르면 바로 */
+    function warmMineFiles() {
+      clearTimeout(S.mwT); S.mwT = setTimeout(function () {
+        sheets.filter(function (x) { return x.mine && !isLocalId(x.id); }).slice(0, 4).reduce(function (p, x) { return p.then(function () { if (!S.dead) return sheetBytes(x.id).catch(function () { /* 누를 때 다시 */ }); }); }, Promise.resolve());
+      }, 700);
     }
     function pickMine() { if (!canMine()) return; openMinePanel(); }
     function readUrl(f) { return new Promise(function (res, rej) { var fr = new root.FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = function () { rej(new Error('파일을 읽지 못했습니다.')); }; fr.readAsDataURL(f); }); }
@@ -530,34 +584,90 @@
       if (!files.length) { toast('PDF 또는 사진 파일을 골라 주세요.', true); return; }
       minePanel.hidden = true;
       var big = files.filter(function (f) { return f.size > 20 * 1024 * 1024; }); if (big.length) { toast('파일은 20MB까지 올릴 수 있어요: ' + big[0].name, true, 6000); return; }
-      var lastId = '', n = 0, msel = minePanel.querySelector('.pv-mp-songsel'), attTo = songs.length && msel ? +msel.value : -1;
-      toast('나만 보는 악보를 올리는 중… (' + files.length + '개)', false, 60000);
-      files.reduce(function (p, f) {
-        return p.then(function () {
-          return readUrl(f).then(function (url) {
-            return new Promise(function (res, rej) { opts.callServer('worshipMySheetAdd', [opts.token, S.room, f.name, url], res, function (e) { rej(e instanceof Error ? e : new Error((e && e.message) || '올리지 못했습니다.')); }); });
-          }).then(function (r) { n++; if (r && r.sheet) { lastId = r.sheet.id; if (attTo >= 0 && songs[attTo]) cfgSetIn('mine', 'sheetsong', r.sheet.id, { t: songs[attTo].title }); addMineSheets([r.sheet]); } });
-        });
-      }, Promise.resolve()).then(function () {
-        if (S.dead) return;
-        mineInput.value = '';
-        toast('🔒 나만 보는 악보 ' + n + '개를 올렸어요' + (attTo >= 0 && songs[attTo] ? ' — "' + songs[attTo].title + '" 곡 뒤에 넘겨져요.' : ' — 콘티 맨 뒤에 넘겨져요.'), false, 4000);
-        if (lastId) addMineSheets([], lastId);
-      }, function (e) { if (!S.dead) { toast((e && e.message) || '올리지 못했습니다.', true, 6000); if (lastId) addMineSheets([], lastId); } });
+      var msel = minePanel.querySelector('.pv-mp-songsel'), attTo = songs.length && msel ? +msel.value : -1;
+      if (files.some(function (f) { return /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name || ''); })) warmPdfjs().catch(function () { /* 열 때 다시 */ });
+      var added = files.map(function (f) {
+        var id = '~local-' + Date.now().toString(36) + '-' + (++localSeq), b = readBuf(f); b.catch(function () { /* 열 때 알림 */ }); LOCALB.set(id, b);
+        if (attTo >= 0 && songs[attTo]) S.cfg.mine[ck('sheetsong', id)] = { t: songs[attTo].title };
+        return { id: id, name: String(f.name || '').replace(/\.(pdf|png|jpe?g|webp|gif|heic)$/i, '') || '악보', mine: true, up: 'up', file: f };
+      });
+      mineInput.value = '';
+      addMineSheets(added, added[added.length - 1].id);                                  // 서버를 기다리지 않고 바로 엶
+      toast('🔒 나만 보는 악보 ' + added.length + '개를 열었어요' + (attTo >= 0 && songs[attTo] ? ' — "' + songs[attTo].title + '" 곡 뒤에 넘겨져요.' : ' — 콘티 맨 뒤에 넘겨져요.') + ' 저장하는 중…', false, 4000);
+      added.forEach(mineUpload);
     };
+    function readBuf(f) { return f.arrayBuffer ? f.arrayBuffer() : new Promise(function (res, rej) { var fr = new root.FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = function () { rej(new Error('파일을 읽지 못했습니다.')); }; fr.readAsArrayBuffer(f); }); }
+    S.upN = 0; S.upQ = Promise.resolve(); S.localNote = {};
+    function upGuard(e) { e.preventDefault(); e.returnValue = ''; return ''; }            // 올리는 중에 화면을 닫거나 새로고침하면 한 번 물어봄
+    function upCount(d) { S.upN += d; if (S.upN > 0) root.addEventListener('beforeunload', upGuard); else root.removeEventListener('beforeunload', upGuard); }
+    /** 뒤에서 하나씩 올림 — 끝나면 임시 번호를 진짜 악보 번호로 */
+    function mineUpload(s) {
+      if (!s || !s.file || s.upBusy) return; s.upBusy = true; s.up = 'up'; upCount(1);
+      S.upQ = S.upQ.then(function () {
+        if (s.gone) return;
+        return readUrl(s.file).then(function (url) {
+          return new Promise(function (res, rej) { opts.callServer('worshipMySheetAdd', [opts.token, S.room, s.file.name, url], res, function (e) { rej(e instanceof Error ? e : new Error((e && e.message) || '올리지 못했습니다.')); }); });
+        }).then(function (r) { if (!r || !r.sheet || !r.sheet.id) throw new Error('올리지 못했습니다.'); mineSaved(s, r.sheet); });
+      }).catch(function (e) {
+        s.up = 'fail'; if (S.dead || s.gone) return;
+        paintSheetSel(); if (!minePanel.hidden) paintMinePanel();
+        toast('"' + s.name + '" 을(를) 저장하지 못했어요 (지금 화면에서만 보여요) — 악보 목록 › 「올리기 · 곡에 붙이기」에서 「다시 올리기」를 눌러 주세요. ' + (/fetch|network|load failed/i.test((e && e.message) || '') ? '인터넷 연결을 확인해 주세요.' : (e && e.message) || ''), true, 9000);
+      }).then(function () { s.upBusy = false; upCount(-1); });
+    }
+    /** 다 올라감 — 임시 번호로 기억하던 것(파일 · 그림 · 곡 연결 · 필기)을 진짜 번호로 옮기고 서버에 저장. 보던 화면은 그대로 */
+    function mineSaved(s, sh) {
+      var old = s.id, nid = sh.id, buf = LOCALB.get(old), file = s.file, viewing = !S.dead && sheets[S.sheetIdx] === s;
+      if (s.gone) { opts.callServer('worshipMySheetDel', [opts.token, S.room, nid], function () {}, function () { /* 다음에 목록에서 지울 수 있음 */ }); return; }      // 올라가는 사이에 지운 악보
+      if (viewing) flushMine();                                                            // 지금까지 쓴 필기를 아래에서 함께 저장
+      s.id = nid; s.name = sh.name || s.name; s.fresh = true; delete s.up; delete s.file;
+      if (buf) {
+        BYTES.set(nid, buf); while (BYTES.size > BYTE_MAX) BYTES.delete(BYTES.keys().next().value);
+        buf.then(function (b) { keepOnDevice(nid, b, isPdfBytes(new Uint8Array(b)) ? 'application/pdf' : (file && file.type) || 'image/jpeg'); }).catch(function () { /* 덤 */ });
+      }
+      LOCALB.delete(old);
+      var move = function (o) { if (o && Object.prototype.hasOwnProperty.call(o, old)) { o[nid] = o[old]; delete o[old]; } };
+      move(S.cache); move(docP); move(S.maps); move(S.rAnno); if (S.cache[nid]) S.cache[nid].fid = nid;
+      S.cacheOrder = S.cacheOrder.map(function (x) { return x === old ? nid : x; });
+      if (S.right && S.right.fid === old) S.right.fid = nid;
+      var sig = function (k) { return typeof k === 'string' && k.indexOf(old + '|') === 0 ? nid + k.slice(old.length) : k; };      // 그려 둔 그림의 이름표
+      Array.from(S.pcache.keys()).forEach(function (k) { var k2 = sig(k); if (k2 !== k) { S.pcache.set(k2, S.pcache.get(k)); S.pcache.delete(k); } });
+      S.pcCur = sig(S.pcCur); S.drawnSig = sig(S.drawnSig); if (S.lay) S.lay.sig = sig(S.lay.sig);
+      ['mine', 'team'].forEach(function (ly) {                                             // 곡 연결 · 페이지 연결
+        Object.keys(S.cfg[ly]).forEach(function (k) {
+          var c = k.indexOf('|'), kind = k.slice(0, c), key = k.slice(c + 1), v = S.cfg[ly][k], js = JSON.stringify(v), hit = key === old || (js && js.indexOf(old) >= 0); if (!hit) return;
+          if (js) v = JSON.parse(js.split(old).join(nid)); if (key === old) { delete S.cfg[ly][k]; key = nid; }
+          cfgSetIn(ly, kind, key, v);
+        });
+      });
+      scopes().forEach(function (sc) {                                                     // 내 필기
+        var k0 = old + '|' + sc, k1 = nid + '|' + sc, items = S.localNote[k0]; delete S.localNote[k0];
+        [S.mineLoaded, S.mineDirty, S.acApplied].forEach(function (o) { if (o && o[k0]) { o[k1] = o[k0]; delete o[k0]; } });
+        if (items && items.length) { mineCachePut(nid, sc, items); saveNote(nid, sc, items, 0); }
+      });
+      if (S.dead) { var kept = (mineListGet(opts) || []).filter(function (x) { return x.id !== nid; }); mineListPut(opts, kept.concat([{ id: nid, name: s.name }])); return; }
+      mineRemember(); paintSheetSel(); if (!minePanel.hidden) paintMinePanel();
+      P.emit('sheets', sheets.slice(), []); if (viewing && S.doc) P.emit('sheet', { file: s, doc: S.doc });
+      if (!S.upN || S.upN === 1) toast('🔒 나만 보는 악보를 저장했어요.', false, 1800);
+    }
+    function saveNote(fid, sc, items, tries) {
+      opts.callServer('worshipAnnoSaveMine', [opts.token, fid, sc, items], function () { S.savedAt = Date.now(); }, function () { if (tries < 3 && !S.mineDirty[fid + '|' + sc]) setTimeout(function () { saveNote(fid, sc, items, tries + 1); }, 5000); });
+    }
     function delMine(target) {
       var cur = target || sheets[S.sheetIdx]; if (!cur || !cur.mine) return;
       var viewing = sheets[S.sheetIdx] === cur;
       if (typeof root.confirm === 'function' && !root.confirm('"' + (cur.name || '악보') + '" 를 지울까요? (나만 보는 악보 — 내 필기도 함께 볼 수 없게 됩니다)')) return;
-      opts.callServer('worshipMySheetDel', [opts.token, S.room, cur.id], function () {
+      var after = function () {
         if (S.dead) return;
         var showing = sheets[S.sheetIdx], i = sheets.indexOf(cur); if (i >= 0) sheets.splice(i, 1);
         if (!minePanel.hidden) paintMinePanel();
-        if (!sheets.length) { toast('지웠어요.'); paintSheetSel(); return; }
+        if (!sheets.length) { mineRemember(); toast('지웠어요.'); paintSheetSel(); return; }
         if (viewing) { S.sheetIdx = Math.min(i, sheets.length - 1); paintSheetSel(); P.emit('sheets', sheets.slice(), []); loadSheet(S.sheetIdx, 1, true); }
         else { S.sheetIdx = Math.max(0, sheets.indexOf(showing)); paintSheetSel(); P.emit('sheets', sheets.slice(), []); }
+        mineRemember();
         toast('나만 보는 악보를 지웠어요.');
-      }, function (e) { toast((e && e.message) || '지우지 못했습니다.', true); });
+      };
+      if (isLocalId(cur.id)) { cur.gone = true; LOCALB.delete(cur.id); after(); return; }      // 아직 안 올라간 악보 — 올라가는 중이면 끝나는 대로 서버에서도 지움
+      opts.callServer('worshipMySheetDel', [opts.token, S.room, cur.id], after, function (e) { toast((e && e.message) || '지우지 못했습니다.', true); });
     }
 
     /* ------------------------------------------------------------ 레이아웃 */
@@ -858,6 +968,7 @@
       scopes().forEach(function (sc) { var c = acacheGet(fid, sc); if (c) { put('team', c.team); put('mine', c.mine); } });
       var done = function () { e.items = { team: Object.keys(got.team).map(function (k) { return got.team[k]; }), mine: Object.keys(got.mine).map(function (k) { return got.mine[k]; }) }; paintRightAnno(); };
       done();
+      if (isLocalId(fid)) { scopes().forEach(function (sc) { put('mine', S.localNote[fid + '|' + sc]); }); done(); return e; }
       if (opts.callServer) scopes().forEach(function (sc) {
         e.loading++;
         opts.callServer('worshipAnnoLoad', [opts.token, fid, sc, false], function (r) { e.loading--; if (r) { put('team', r.team); put('mine', r.mine); } e.at = Date.now(); done(); },
@@ -997,7 +1108,7 @@
     /** 두 페이지 보기 오른쪽(다음) 페이지 — 저장소에 있으면 붙이기만, 없으면 따로 그린 뒤 붙입니다.
      *  v9.5: 예전에는 화면 canvas 에 바로 그리면서 앞 작업을 멈추지 않아, 빨리 넘기면 "같은 canvas 에 두 번 그리기" 오류로 오른쪽이 비곤 했습니다 */
     var rightTask = null;
-    function renderRight(id, pg, d, base, dpr) {
+    function renderRight(id, pg, d) {
       syncSpreadUi();
       if (rightTask) { try { rightTask.cancel(); } catch (e) {} rightTask = null; }
       var rp = spreadOn() ? rightPosOf(d, pg) : null;
@@ -1006,7 +1117,7 @@
       rdoc.then(function (d2) { if (id !== S.rid || !spreadOn()) return; return pageInfo(d2, rp.p).then(function (info) { return [d2, info]; }); }).then(function (di) {
         if (!di || id !== S.rid || !spreadOn()) return;
         var d2 = di[0], info = di[1], rn = rp.p;
-        var L = sideLayout(info, base), w = L.cssW, hh = L.cssH, sig = pcSig(d2, rn, w, hh, L.dpr);
+        var L = sideLayout(info), w = L.cssW, hh = L.cssH, sig = pcSig(d2, rn, w, hh, L.dpr);
         var paint = function (src) {
           if (id !== S.rid || !spreadOn()) return false;
           box2.style.display = ''; box2.style.width = w + 'px'; box2.style.height = hh + 'px';
@@ -1016,13 +1127,13 @@
         };
         var hit = pcGet(sig); if (hit && !(hit.cv.width > 0)) { pcDrop(sig); hit = null; }          // V899 — 비워진 그림이면 다시 그림
         if (hit) { paint(hit.cv); return; }
-        (S.pre.get(sig) || prerender(d2, rn, base)).then(function () {
+        (S.pre.get(sig) || prerender(d2, rn)).then(function () {
           var h2 = pcGet(sig); if (h2 && !(h2.cv.width > 0)) { pcDrop(sig); h2 = null; }
           if (h2) { paint(h2.cv); return; }
           if (id !== S.rid || !spreadOn()) return;                                          // 저장소에 자리가 없을 때만 — 따로 그려서 붙임
           var off = doc.createElement('canvas'); off.width = Math.round(w * L.dpr); off.height = Math.round(hh * L.dpr);
           var c = off.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, off.width, off.height);
-          var t = info.draw(off, base * L.dpr); rightTask = t;
+          var t = info.draw(off, L.base * L.dpr); rightTask = t;
           t.promise.then(function () { if (rightTask === t) rightTask = null; if (!paint(off)) off.width = off.height = 0; }, function () { if (rightTask === t) rightTask = null; off.width = off.height = 0; });
         });
       }, function () { box2.style.display = 'none'; });
@@ -1116,13 +1227,13 @@
     S.pre = new Map();
     /** v9.7 — 지금 펜 · 지우개로 긋는 중인가 (그동안 무거운 일을 미룸) */
     function inking() { try { return !!(an && an.busy && an.busy()); } catch (e) { return false; } }
-    /** d 의 n 페이지를 화면 크기에 맞춰 그려 저장소에 넣습니다 → Promise(sig). base 를 주면 그 배율로 (두 페이지 보기의 오른쪽 페이지) */
-    function prerender(d, n, base) {
+    /** d 의 n 페이지페이지를 화면 크기에 맞춰 그려 저장소에 넣습니다 → Promise(sig). 두 페이지 보기의 왼쪽 · 오른쪽 모두 같은 규칙 (여백 자르기만 없음) */
+    function prerender(d, n) {
       if (S.dead || !d || n < 1 || n > d.n) return Promise.resolve(null);
       return pageInfo(d, n).then(function (info) {
-        return (base ? Promise.resolve(null) : cropFor(d, n, info)).then(function (cr) {
+        return cropFor(d, n, info).then(function (cr) {
           if (S.dead) return null;
-          var L = base ? sideLayout(info, base) : layoutOf(info, cr), sig = pcSig(d, n, L.cssW, L.cssH, L.dpr);
+          var L = layoutOf(info, cr), sig = pcSig(d, n, L.cssW, L.cssH, L.dpr);
           if (S.pcache.has(sig)) return sig;
           if (S.pre.has(sig)) return S.pre.get(sig);
           var pw = Math.round(L.cssW * L.dpr), ph = Math.round(L.cssH * L.dpr), pb = pw * ph * 4;
@@ -1137,16 +1248,14 @@
         });
       }).catch(function () { return null; });
     }
-    /** 두 페이지 보기 오른쪽 페이지의 크기 (왼쪽 페이지와 같은 배율) */
-    function sideLayout(info, base) {
-      var cssW = Math.max(50, Math.floor(info.w * base)), cssH = Math.max(50, Math.floor(info.h * base));
-      return { base: base, cssW: cssW, cssH: cssH, dpr: capDpr(cssW, cssH) };
-    }
-    /** 다음에 볼 가능성이 큰 페이지들 — [{ d, n, pairOf }] (pairOf: 두 페이지 보기에서 그 페이지의 왼쪽 페이지 번호) */
+    /** 두 페이지 보기 오른쪽 페이지의 크기 — 2026-12-31: 왼쪽과 똑같은 규칙으로 "자기 칸(화면 반쪽)"에 맞춤.
+     *  (예전: 왼쪽 페이지의 배율을 그대로 써서, 사진 · 스캔처럼 원래 크기가 큰 악보가 오른쪽에 오면 화면 밖까지 커졌음) */
+    function sideLayout(info) { return layoutOf(info, null); }
+    /** 다음에 볼 가능성이 큰 페이지들 — [{ d, n }] */
     function upcoming(d, pg0) {
       var out = [], sp = spreadOn(), step = sp ? 2 : 1;
-      var add = function (dd, n, pairOf) { if (dd && n >= 1 && n <= dd.n) out.push({ d: dd, n: n, pairOf: pairOf || 0 }); };
-      if (sp) { add(d, pg0 + 1, pg0); add(d, pg0 + 2); add(d, pg0 + 3, pg0 + 2); add(d, pg0 - 2); add(d, pg0 - 1, pg0 - 2); }
+      var add = function (dd, n) { if (dd && n >= 1 && n <= dd.n) out.push({ d: dd, n: n }); };
+      if (sp) { add(d, pg0 + 1); add(d, pg0 + 2); add(d, pg0 + 3); add(d, pg0 - 2); add(d, pg0 - 1); }
       else { add(d, pg0 + 1); add(d, pg0 + 2); add(d, pg0 - 1); }
       out.edge = { next: pg0 + step > d.n - (sp ? 1 : 1), prev: pg0 <= step };
       return out;
@@ -1160,9 +1269,8 @@
         var chain = list.reduce(function (p, it) {
           return p.then(function () {
             if (id !== S.rid || S.dead) return;                                             // 그새 넘겼으면 새 페이지 기준으로 다시 시작 (이미 끝난 그림은 저장소에 남음)
-            if (inking()) return new Promise(function (r) { (function w() { if (!inking() || S.dead) r(); else setTimeout(w, 250); }()); }).then(function () { if (id !== S.rid || S.dead) return; return it.pairOf ? pageInfo(it.d, it.pairOf).then(function (li) { return prerender(it.d, it.n, layoutOf(li, null).base); }) : prerender(it.d, it.n); });
-            if (!it.pairOf) return prerender(it.d, it.n);
-            return pageInfo(it.d, it.pairOf).then(function (li) { return prerender(it.d, it.n, layoutOf(li, null).base); });
+            if (inking()) return new Promise(function (r) { (function w() { if (!inking() || S.dead) r(); else setTimeout(w, 250); }()); }).then(function () { if (id !== S.rid || S.dead) return; return prerender(it.d, it.n); });
+            return prerender(it.d, it.n);
           });
         }, Promise.resolve());
         /* 곡별로 나눈 악보: 이 파일 끝 근처면 다음 악보 첫 페이지(두 페이지 보기면 첫 두 페이지) · 처음이면 앞 악보 마지막 페이지 */
@@ -1180,7 +1288,7 @@
                 var n = j[1] === 'first' ? 1 : d2.n;
                 return prerender(d2, n).then(function () {
                   if (!spreadOn() || j[1] !== 'first' || d2.n < 2 || id !== S.rid) return;
-                  return pageInfo(d2, 1).then(function (li) { return prerender(d2, 2, layoutOf(li, null).base); });
+                  return prerender(d2, 2);
                 });
               });
             });
@@ -1404,7 +1512,7 @@
       if (auto) setTimeout(function () { if (!S.dead && lid === S.loadId && !S.doc) loadRetry(); }, n * 1500);
     }
     function loadRetry() { var x = S.failAt; if (!x || S.dead || S.doc) return; var i = sheets.indexOf(x.f); if (i >= 0) { S.pickSong = S.songIdx >= 0 ? S.songIdx : null; loadSheet(i, x.page || 1, false); } }
-    P0.onOnline = function () { if (!S.dead && !S.doc && S.failAt) { S.failN = 0; loadRetry(); } };
+    P0.onOnline = function () { sheets.forEach(function (x) { if (x.up === 'fail') mineUpload(x); }); if (!S.dead && !S.doc && S.failAt) { S.failN = 0; loadRetry(); } };
     root.addEventListener('online', P0.onOnline);
     /* v6.9 — 지금 악보를 그린 뒤, 나머지 악보를 미리 받아 둡니다 → 다른 악보로 넘겨도 내려받기를 기다리지 않음 (순서대로 하나씩 · 실패는 무시)
        v9.9 — 더 빨리 · 더 많이: 그린 직후(0.2초) 시작 · 곡 흐름의 다음 악보부터 · 앞 4개는 열어(읽어) 두고 나머지는 파일만 받아 둠 (BYTE_MAX 안에서).
@@ -1526,6 +1634,7 @@
     function cfgGet(kind, key) { var k = ck(kind, key); return S.cfg.mine[k] !== undefined ? S.cfg.mine[k] : S.cfg.team[k]; }
     function cfgSend(layer, kind, key, value, done) {
       if (!opts.callServer || !S.room) { if (done) done(false); return; }
+      if (isLocalId(key) || (value && JSON.stringify(value).indexOf('~local-') >= 0)) { if (done) done(true); return; }      // 아직 올리는 중인 내 악보 — 다 올라가면 그때 저장 (mineSaved)
       opts.callServer('worshipCfgSave', [opts.token, S.room, layer, kind, key, value == null ? null : value, S.cid],
         function (r) { if (done) done(true, r); },
         function (e) { toast('설정을 저장하지 못했습니다: ' + ((e && e.message) || ''), true); if (done) done(false, e); });
@@ -1539,7 +1648,7 @@
       cfgSend(layer, kind, key, value);
       return layer;
     }
-    function fillCfg(list, layer) { S.cfg[layer] = {}; (list || []).forEach(function (e) { if (e && e.kind && e.key != null && e.value != null) S.cfg[layer][ck(e.kind, e.key)] = e.value; }); }
+    function fillCfg(list, layer) { var keepL = {}, o0 = S.cfg[layer] || {}; Object.keys(o0).forEach(function (k) { if (k.indexOf('|~local-') > 0) keepL[k] = o0[k]; }); S.cfg[layer] = keepL; (list || []).forEach(function (e) { if (e && e.kind && e.key != null && e.value != null) S.cfg[layer][ck(e.kind, e.key)] = e.value; }); }
     /** 나만 보기로 바꿔 둔 곡 정보(BPM · 송폼 · 링크)를 곡 목록에 덧씌웁니다 */
     function applySongCfg() { songs.forEach(function (s) { var o = S.cfg.mine[ck('song', s.title)]; if (o) Object.assign(s, o); }); }
     /** 곡이 바뀌어도 같은 곡인지 — 순번(seq)은 순서를 바꾸면 다른 곡을 가리키므로 곡 ID · 제목으로 */
@@ -2415,7 +2524,7 @@
     P.on('song', paintKs); P.on('keyshift', function () { setTimeout(paintKs, 0); });
     setTimeout(paintKs, 0);
     S.room = opts.room || '';
-    el.appendChild(minePanel); el.appendChild(songPanel); el.appendChild(linkPanel); paintSheetSel(); setTimeout(loadMine, 4000);              // v9.6 — 나만 보는 악보 목록 (내 것만) · v9.9 — 첫 악보 · 실시간 연결이 먼저 (서버가 이 일로 바쁘지 않게). 보통은 첫 악보를 그린 직후에 부름
+    el.appendChild(minePanel); el.appendChild(songPanel); el.appendChild(linkPanel); paintSheetSel(); seedMine(); setTimeout(loadMine, 1500);              // v9.6 — 나만 보는 악보 목록 (내 것만) · v9.9 — 첫 악보 · 실시간 연결이 먼저 (서버가 이 일로 바쁘지 않게) · 2026-12-31 기억해 둔 목록은 바로. 보통은 첫 악보를 그린 직후에 부름
     var rt = null, an = null;
 
     /* ------------------------------------------------------------ 필기 엔진 연결 */
@@ -2492,6 +2601,7 @@
         if (!S.mineLoaded[k]) { S.mineT = setTimeout(function () { flushMine(); }, 3000); return; }   // 저장된 필기를 다 불러온 뒤에만 저장 (덮어쓰기 방지)
         var items = snapshot.filter(function (i) { return (S.scopeOf[i.id] || S.scopeKey) === sc; });
         delete S.mineDirty[k];
+        if (isLocalId(file)) { S.localNote[k] = items; delete S.rAnno[file]; return; }                          // 아직 올리는 중인 내 악보 — 악보가 저장되면 필기도 함께
         opts.callServer('worshipAnnoSaveMine', [opts.token, file, sc, items], function () { if (!S.mineDirty[k]) mineCachePut(file, sc, items); S.savedAt = Date.now(); S.minePend = Object.keys(S.mineDirty).length; P.emit('sync'); },
           function (e) { S.mineDirty[k] = 1; S.minePend = Object.keys(S.mineDirty).length; toast('내 필기를 저장하지 못했습니다 (자동으로 다시 시도합니다): ' + ((e && e.message) || ''), true); clearTimeout(S.mineT); S.mineT = setTimeout(function () { flushMine(); }, 15000); P.emit('sync'); });
       });
@@ -2535,6 +2645,7 @@
       clearTimeout(S.acT);
       S.acT = setTimeout(function () {
         S.acT = 0; if (S.dead || !S.doc || !sheets[S.sheetIdx] || !an) return;
+        if (onMineSheet() && isLocalId(fileId())) return;
         var file = fileId(), all = acacheRead(), now = Date.now(), dirty = false, mineSheet = onMineSheet();
         scopes().forEach(function (sc) {
           var k = file + '|' + sc, okT = !mineSheet && (S.teamFrom[sc] || S.acApplied[k]), okM = S.mineLoaded[k] || S.acApplied[k];
@@ -2563,6 +2674,7 @@
       if (!mineF) loadTeam(id, file);                                                    // v9.13 — 나만 보는 악보에는 팀 필기가 없음 (실시간으로 이 악보를 묻지도 않음)
     }
     function loadOne(id, file, sc, tries, mineOnly) {
+      if (isLocalId(file)) { S.mineLoaded[file + '|' + sc] = true; replaceScope('mine', sc, S.localNote[file + '|' + sc] || []); return; }
       var hit = mineOnly ? mineCacheGet(file, sc) : null;
       if (hit) { S.mineLoaded[file + '|' + sc] = true; replaceScope('mine', sc, hit.items); return; }                 // 기억해 둔 내 필기 — 서버에 묻지 않음
       opts.callServer('worshipAnnoLoad', [opts.token, file, sc, !!mineOnly], function (r) {
@@ -4332,7 +4444,12 @@
       perf: function () { return { turns: S.turns.slice(), page: S.page, sheet: S.sheetIdx, pages: S.pages, drawn: !!S.drawnOk && !S.turnAt && !S.loadingTo && !S.navQ, cache: S.pcache.size, keys: Array.from(S.pcache.keys()), pre: Array.from(S.pre.keys()), cacheMB: Math.round(S.pcBytes / 1048576), spread: spreadOn() }; }, loadSheet: function (i, pg) { return loadSheet(i, pg, true); },
       close: function () {
         root.removeEventListener('online', P0.onOnline);
-        if (S.dead) return; S.dead = true;
+        if (S.dead) return;
+        if (HUB && S.upN > 0) {                                                          // 허브는 닫으면 화면이 통째로 바뀌어 올리던 것이 끊김
+          if (typeof root.confirm === 'function' && !root.confirm('나만 보는 악보를 아직 저장하는 중이에요. 지금 닫으면 저장되지 않을 수 있어요. 닫을까요?')) return;
+          root.removeEventListener('beforeunload', upGuard);
+        }
+        S.dead = true;
         /* 닫기 — 정리 단계마다 따로 감싸서, 한 단계가 실패해도(드물게 패널 · 실시간 · PDF 정리 오류) 나머지 정리와 화면 닫기 · 콘티로 돌아가기는 꼭 합니다.
            (예전: 앞 단계 하나가 오류를 내면 화면이 멈춘 채 닫히지 않거나 빈 화면으로 남아 앱을 다시 켜야 했음) */
         function step(f) { try { f(); } catch (e) { if (root.console) root.console.warn('[practice close]', e); } }
@@ -4352,7 +4469,7 @@
           });
           step(function () { if (ro) ro.disconnect(); root.removeEventListener('resize', onResize); });
           /* 남아 있는 예약(타이머) · 반복 · 그림 저장소를 모두 정리 — 화면을 여닫아도 메모리가 쌓이지 않게 (내 필기 저장 재시도 S.mineT 만 남겨 둡니다) */
-          step(function () { [rz, orT, wz.t, S.rsT, S.navT, S.preT, S.msgT, S.toolT, S.ldT, refetchT, scT].forEach(function (t) { if (t) clearTimeout(t); }); });
+          step(function () { [S.mwT, rz, orT, wz.t, S.rsT, S.navT, S.preT, S.msgT, S.toolT, S.ldT, refetchT, scT].forEach(function (t) { if (t) clearTimeout(t); }); });
           step(function () { holdStop(); if (pvRaf && root.cancelAnimationFrame) { root.cancelAnimationFrame(pvRaf); } pvRaf = 0; });
           step(function () { if (S.task) { S.task.cancel(); } S.task = null; });
           step(function () { if (rightTask) { rightTask.cancel(); } rightTask = null; });
@@ -4408,5 +4525,5 @@
     return api;
   }
 
-  root.YNPractice = { warm: warm, prescale: prescale, IMG_MAX: IMG_MAX, open: open, current: function () { return current; }, close: function () { if (current) current.close(); }, isOpen: function () { return !!current; }, guessSong: guessSong, namePart: namePart, cueIdFor: cueIdFor, detectLayout: detectLayout, CUE_MAP: CUE_MAP };
+  root.YNPractice = { warm: warm, warmMine: warmMine, prescale: prescale, IMG_MAX: IMG_MAX, open: open, current: function () { return current; }, close: function () { if (current) current.close(); }, isOpen: function () { return !!current; }, guessSong: guessSong, namePart: namePart, cueIdFor: cueIdFor, detectLayout: detectLayout, CUE_MAP: CUE_MAP };
 }(typeof self !== 'undefined' ? self : this));

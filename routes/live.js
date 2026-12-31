@@ -211,11 +211,17 @@ async function renderLive(req, res, o) {
   }
 
   const start = String(req.query.sheet || '').trim();
-  const [pastors, lineup] = await Promise.all([honorific.pastorSet(team), lineupOf(team, scope)]);      // v9.9 — 나란히 (예전: 하나씩 기다림)
+  /* 2026-12-31 — 내 「나만 보는 악보」 목록도 화면과 함께 (예전: 악보를 연 뒤 따로 물어 늦게 나타났음). 늦으면 기다리지 않고 화면이 나중에 물음 */
+  const mineP = (o.ro || o.day || !o.member) ? null : Promise.race([
+    ytForm.mySheets({ team, email: o.member['이메일'], name: o.member['이름'] }, d.room).then((r) => r.sheets, () => null),
+    new Promise((r) => setTimeout(() => r(null), 600)),
+  ]);
+  const [pastors, lineup, mySheets] = await Promise.all([honorific.pastorSet(team), lineupOf(team, scope), mineP]);      // v9.9 — 나란히 (예전: 하나씩 기다림)
   const boot = {
     token: o.day ? liveAuth.mintDay(team, d.room, o.day.token) : (o.ro ? liveAuth.mintView(team, d.room) : liveAuth.mint(o.member, team, o.isAdmin)), room: d.room, me: o.day ? '객원' : (o.ro ? '방송팀' : String(o.member['이름'] || '')), ro: !!o.ro, guest: !!o.day,
     pastors: Array.from(new Set(Array.from(pastors).concat(lineup.filter((x) => honorific.isLeadPos(x.pos)).map((x) => x.name)))),       // 그날 인도자 자리에 선 사람은 객원이어도 "OOO 목사"
     lineup, lineupPos: lineupByPos(lineup), roomLabel: ev ? String(ev['이름'] || '') : week.labelKo(date),
+    mySheets: mySheets || undefined,
     sheets: d.sheets, songs: d.songs, recs: d.recs, start: d.sheets.some((s) => s.id === start) ? start : '', back,      // 악보를 콕 집어 연 게 아니면 비워 둠 → 화면이 1번 곡에 고른 악보로 엶
     startPage: d.sheets.some((s) => s.id === start) ? Math.max(1, Math.min(999, parseInt(req.query.page, 10) || 1)) : 1,   // 곡별로 나눈 악보 — 패키지의 그 곡 첫 페이지부터
   };
