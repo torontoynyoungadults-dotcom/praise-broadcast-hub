@@ -161,12 +161,12 @@ html body .ph-footer { border-top: 0 !important; margin-top: 28px; padding-top: 
 html body .ph-footer .ph-foot-logo { margin-bottom: 6px; }
 html body .ph-footer::before { display: none !important; }
 html body .ph-wrap.ph-wrap { padding-bottom: 0 !important; }
-.ph-foot50 { margin: 0 calc(50% - 50vw); min-height: 128px; box-sizing: border-box; padding: 30px 16px calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; text-align: center; color: #FFFFFF;
-  background: #1D3C7C linear-gradient(#FFFFFF, rgba(255,255,255,0) 28px); background-image: linear-gradient(#FFFFFF, rgba(255,255,255,0) 28px), radial-gradient(220px 84px at 50% 60%, rgba(10,26,64,.78), rgba(10,26,64,.55) 55%, rgba(10,26,64,0)), linear-gradient(rgba(10,26,64,.5), rgba(10,26,64,.5)), url('../img/mosaic-foot.webp');
+.ph-foot50 { margin: 0 calc(50% - 50vw); min-height: 109px; box-sizing: border-box; padding: 22px 16px calc(8px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; text-align: center; color: #FFFFFF;
+  background: #1D3C7C linear-gradient(#FFFFFF, rgba(255,255,255,0) 22px); background-image: linear-gradient(#FFFFFF, rgba(255,255,255,0) 22px), radial-gradient(200px 72px at 50% 60%, rgba(10,26,64,.78), rgba(10,26,64,.55) 55%, rgba(10,26,64,0)), linear-gradient(rgba(10,26,64,.5), rgba(10,26,64,.5)), url('../img/mosaic-foot.webp');
   background-size: auto, auto, auto, 825px auto; background-position: 0 0, 0 0, 0 0, -200px 0; background-repeat: no-repeat, no-repeat, no-repeat, repeat-x; }
-.ph-foot50 img { width: 88px; height: auto; display: block; margin-bottom: 6px; }
-.ph-foot50 b { font-family: 'MaruBuri', serif; font-weight: 700; font-size: 14px; line-height: 1.4; word-break: keep-all; }
-.ph-foot50 small { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 12px; line-height: 1.4; letter-spacing: .12em; color: #F8E6BC; }
+.ph-foot50 img { width: 73px; height: auto; display: block; margin-bottom: 4px; }
+.ph-foot50 b { font-family: 'MaruBuri', serif; font-weight: 700; font-size: 13px; line-height: 1.35; word-break: keep-all; }
+.ph-foot50 small { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 11px; line-height: 1.3; letter-spacing: .12em; color: #F8E6BC; }
 @media (min-width: 900px) { .ph-foot50 { background-size: auto, auto, auto, max(1400px, 100vw) auto; background-position: 0 0, 0 0, 0 0, 50% 0; } }
 @media print { .ph-foot50 { display: none; } }
 
