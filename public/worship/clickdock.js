@@ -9,6 +9,7 @@
  *  설정(이 기기에만 저장 · localStorage 'yn.cdock'):
  *   view  'full'  클릭 컨트롤 전부 / 'bpm' BPM 숫자만 아주 작게 (누르는 곳 없음 — 악보 터치를 막지 않음) / 'none' 아예 안 보임   (2027-01-01)
  *   at    BPM 숫자만 볼 때의 자리 'bl' 왼쪽 아래 · 'br' · 'tl' · 'tr'
+ *   size  BPM 숫자만 볼 때의 글자 크기 (px, 12 ~ 48)
  *   pos   'bar'   하단 고정 바 (악보가 바 위로 줄어듦 — 겹치지 않음)
  *         'float' 떠 있는 버튼 (악보 크기 그대로, 아래 모서리 — 손잡이 쪽)
  *         'top'   상단 바에 통합 (지금처럼 위 막대의 클릭 단추)
@@ -23,7 +24,8 @@
   'use strict';
   var doc = root.document;
   var KEY = 'yn.cdock';
-  var DEF = { view: 'full', at: 'bl', pos: 'bar', show: 'worship', big: true, bpm: 'lock', auto: false, keys: true, pkey: null };
+  var SZ_MIN = 12, SZ_MAX = 48;
+  var DEF = { view: 'full', at: 'bl', size: 20, pos: 'bar', show: 'worship', big: true, bpm: 'lock', auto: false, keys: true, pkey: null };
   var CLOSE_MS = 3000;
 
   function load() {
@@ -31,6 +33,7 @@
     var c = {}; for (var k in DEF) c[k] = Object.prototype.hasOwnProperty.call(o, k) ? o[k] : DEF[k];
     if (['full', 'bpm', 'none'].indexOf(c.view) < 0) c.view = DEF.view;
     if (['bl', 'br', 'tl', 'tr'].indexOf(c.at) < 0) c.at = DEF.at;
+    c.size = Math.max(SZ_MIN, Math.min(SZ_MAX, Math.round(+c.size) || DEF.size));
     if (['bar', 'float', 'top'].indexOf(c.pos) < 0) c.pos = DEF.pos;
     if (['worship', 'always'].indexOf(c.show) < 0) c.show = DEF.show;
     if (['lock', 'show'].indexOf(c.bpm) < 0) c.bpm = DEF.bpm;
@@ -137,8 +140,9 @@
       /* 상단 바 모드의 −/+ */
       '.cd-hst{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:38px;padding:0 8px;border-radius:10px;font-size:18px;font-weight:800}' +
       /* BPM 숫자만 — 악보 구석의 작은 글씨. 누름은 모두 악보로 지나감 */
-      '.cd-mini{position:absolute;z-index:25;display:flex;align-items:baseline;gap:3px;padding:3px 7px;border-radius:8px;background:rgba(255,255,255,.8);color:#1b1f24;box-shadow:0 0 0 1px rgba(15,23,42,.08);font:700 13px/1.15 Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-select:none}' +
-      '.cd-mini[hidden]{display:none!important}.cd-mini b{font-weight:800}.cd-mini small{font-size:9px;font-weight:700;opacity:.62}' +
+      '.cd-mini{position:absolute;z-index:25;display:flex;align-items:baseline;gap:.22em;padding:.22em .5em;border-radius:.55em;background:rgba(255,255,255,.8);color:#1b1f24;box-shadow:0 0 0 1px rgba(15,23,42,.08);font:700 13px/1.15 Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-select:none}' +
+      '.cd-mini[hidden]{display:none!important}.cd-mini b{font-weight:800}.cd-mini small{font-size:max(9px,.42em);font-weight:700;opacity:.62}' +
+      '.cd-size{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--lg-sub,#A9ABB6)}.cd-size input{flex:1 1 auto;min-width:0;width:auto;height:44px;margin:0;padding:0;background:transparent;accent-color:var(--lg-a,#CFAE6E);cursor:pointer;touch-action:none}.cd-szbox{display:flex;justify-content:center;align-items:center;height:80px;margin-top:8px}.cd-szbox .cd-mini{position:static}' +
       /* 설정 창 */
       '.cd-back{position:absolute;inset:0;z-index:70;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:16px}' +
       '.cd-sheet{width:min(480px,100%);max-height:calc(100% - 24px);overflow:auto;-webkit-overflow-scrolling:touch;padding:20px 20px 16px;border-radius:22px;background:var(--lg-sheet,#14161c);color:var(--lg-ink,#F5F5F7);border:1px solid var(--lg-edge,rgba(255,255,255,.1));box-shadow:var(--lg-shine,none),var(--lg-shadow,0 18px 50px rgba(0,0,0,.55));font:600 14px/1.4 Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}' +
@@ -374,6 +378,11 @@
     });
     function endDrag(e) { if (!dg || (e && e.pointerId !== dg.id)) return; dg = null; dock.classList.remove('drag'); savePos(); }
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (k) { dock.addEventListener(k, endDrag); });
+    function paintSize() {
+      mini.style.fontSize = cfg.size + 'px'; if (!back) return;
+      var pvw = back.querySelector('.cd-szbox .cd-mini'), rg = back.querySelector('.cd-size input'); if (!pvw || !rg) return;
+      pvw.style.fontSize = cfg.size + 'px'; pvw.firstChild.textContent = String(cur() || 120); if (+rg.value !== cfg.size) rg.value = cfg.size;
+    }
     /** BPM 숫자만 — 악보 칸의 구석에 (위 막대 · 패널을 피해서) */
     function placeMini() {
       if (dead || mini.hidden) return;
@@ -399,7 +408,7 @@
       el.classList.toggle('pv-cdock', vis); el.classList.toggle('pv-cdbar', vis && cfg.pos === 'bar');
       el.classList.toggle('pv-clickmin', viewNow() !== 'full' && inWorship());
       if (cfg.pos === 'top' && P.fsmcSync) P.fsmcSync();                                 // 「위 막대」로 막 바꿨을 때 전체 화면 둥근 클릭 창의 자리를 다시 잡음 (화면 밖으로 나가던 것)
-      sync(); placeFloat(); placeMini(); if (typeof paintToggles === 'function') paintToggles();
+      paintSize(); sync(); placeFloat(); placeMini(); if (typeof paintToggles === 'function') paintToggles();
     }
 
     /* ---------- 곡이 바뀌면 클릭 멈춤 (선택) ---------- */
@@ -452,7 +461,7 @@
         Array.prototype.forEach.call(g.querySelectorAll('button[data-v]'), function (b) { var on = vals[g.dataset.g] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       });
       var fo = back.querySelector('.cd-floatopt'); if (fo) fo.style.display = cfg.pos === 'float' ? '' : 'none';
-      var ar = back.querySelector('[data-row="at"]'); if (ar) ar.style.display = vw === 'bpm' ? '' : 'none';
+      Array.prototype.forEach.call(back.querySelectorAll('[data-row="at"]'), function (x) { x.style.display = vw === 'bpm' ? '' : 'none'; }); paintSize();
       Array.prototype.forEach.call(back.querySelectorAll('[data-row="full"]'), function (x) { x.style.display = vw === 'full' ? '' : 'none'; });      // 컨트롤이 없을 때 쓸모없는 항목은 숨김
       var showRow = back.querySelector('[data-row="show"]'); if (showRow) { showRow.style.display = vw === 'none' ? 'none' : ''; showRow.style.opacity = vw === 'full' && cfg.pos === 'top' ? '.45' : ''; }
       var nh = back.querySelector('.cd-nonehelp'); if (nh) nh.style.display = vw === 'full' ? 'none' : '';
@@ -466,8 +475,9 @@
         '<div class="cd-sheet" role="dialog" aria-modal="true" aria-label="클릭 · BPM 컨트롤 설정">' +
           '<div class="cd-sh-h"><b>클릭 · BPM 컨트롤</b><button type="button" class="cd-sh-x" data-x="1" aria-label="닫기">' + SVG_X + '</button></div>' +
           '<p class="cd-sh-sub">이 기기에만 저장돼요. 팀 클릭 동기화는 그대로예요.</p>' +
-          '<div class="cd-row"><h6>예배 모드 · 전체 화면에서</h6>' + seg('view', [['full', '클릭 창', '시작 · 멈춤 · BPM'], ['bpm', 'BPM 숫자만', '구석에 아주 작게'], ['none', '안 보이기', '악보만']]) +
+          '<div class="cd-row"><h6>예배 모드 · 전체 화면에서</h6>' + seg('view', [['full', '클릭 창', '시작 · 멈춤 · BPM'], ['bpm', 'BPM 숫자만', '구석에 작게'], ['none', '안 보이기', '악보만']]) +
             '<p class="cd-help cd-nonehelp">클릭 소리와 팀 동기화는 그대로예요. 다시 켜려면 ⋯ 메뉴의 「클릭 창」이나 전체 화면 위 메뉴를 누르세요.</p></div>' +
+          '<div class="cd-row" data-row="at"><h6>BPM 숫자 크기</h6><div class="cd-size"><span>작게</span><input type="range" min="' + SZ_MIN + '" max="' + SZ_MAX + '" step="1" aria-label="BPM 숫자 크기"><span>크게</span></div><div class="cd-szbox" aria-hidden="true"><span class="cd-mini"><b></b><small>BPM</small></span></div></div>' +
           '<div class="cd-row" data-row="at"><h6>BPM 숫자 자리</h6>' + seg('at', [['tl', '왼쪽 위'], ['tr', '오른쪽 위'], ['bl', '왼쪽 아래'], ['br', '오른쪽 아래']]) + '</div>' +
           '<div class="cd-row" data-row="full"><h6>컨트롤 위치</h6>' + seg('pos', [['bar', '아래 바', '악보와 안 겹침'], ['float', '떠 있는 버튼', '악보 크기 그대로'], ['top', '위 막대', '클릭 단추만']]) + '<div class="cd-floatopt"><p class="cd-help">떠 있는 버튼은 왼쪽 손잡이(점 무늬)를 끌어 원하는 곳에 둘 수 있어요. 자리는 이 기기에 기억돼요.</p><div class="cd-seg" style="margin-top:6px"><button type="button" data-k="repos">자리 처음으로 (오른쪽 아래)</button></div></div>' +
           '</div>' +
@@ -499,6 +509,10 @@
         else if (b.dataset.k === 'clear') { cfg.pkey = null; learning = false; save(cfg); paintSheet(); }
         else if (b.dataset.k === 'def') { var pk = cfg.pkey; cfg = load(); for (var k in DEF) cfg[k] = DEF[k]; cfg.pkey = pk; setView(DEF.view); paintSheet(); P.toast('기본값으로 되돌렸어요 (클릭 페달은 그대로)', false, 1600); }
       });
+      var rg = back.querySelector('.cd-size input');
+      rg.addEventListener('input', function () { cfg.size = +rg.value; paintSize(); });
+      rg.addEventListener('change', function () { cfg.size = +rg.value; save(cfg); paintSize(); });
+      rg.addEventListener('keydown', function (e) { e.stopPropagation(); });
       el.appendChild(back); paintSheet();
       var x = back.querySelector('.cd-sh-x'); try { x.focus({ preventScroll: true }); } catch (e) { /* 초점은 덤 */ }
     }
