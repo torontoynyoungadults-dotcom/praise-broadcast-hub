@@ -60,6 +60,9 @@ html body .pv.pv-worship:not(#_):not(#__):not(#___) .pv-top .pv-wsbtn { height: 
 html body .pv.pv-worship:not(#_):not(#__):not(#___) .pv-top .pv-wsbtn[hidden] { display: none !important; }
 html body .pv.pv-worship:not(#_):not(#__):not(#___) .pv-top .pv-wsbtn.arm { background: var(--ak-on) !important; border-color: var(--ak-on) !important; color: var(--ak-on-ink) !important; }
 html body .pv.pv-worship:not(#_) .pv-top .pv-wsbtn .yi { width: 16px; height: 16px; }
+/* 2027-01-01 — 휴대폰: 예배 모드 단추는 자물쇠만 (글자가 옆 닫기 단추와 겹치던 것) */
+html body .pv.pv-worship.pv-compact:not(#_):not(#__):not(#___) .pv-top .pv-wsbtn { justify-content: center; padding: 0; gap: 0; font-size: 0; overflow: hidden; }
+html body .pv.pv-worship.pv-compact:not(#_):not(#__):not(#___) .pv-top .pv-wsbtn > :not(.yi) { display: none; }
 html body .pv.pv-worship:not(.pv-compact):not(#_):not(#__) .pv-top .pv-keyctl { margin-right: auto; }
 /* 전체 화면(예배 모드 · 악보만 크게) 위 메뉴 — 위 막대와 같은 단추 */
 html body .pv.pv-fs:not(#_):not(#__) .pv-fsbar { gap: 6px; padding: max(10px, env(safe-area-inset-top)) 10px 10px; background: var(--ak-bar) !important; border-bottom: 1px solid var(--ak-line) !important; box-shadow: 0 10px 24px -20px rgba(0, 0, 0, .5) !important; color: var(--ak-ink); }

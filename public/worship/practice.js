@@ -4251,7 +4251,7 @@
       var box = null, mc = null, fsmcBtn = el.querySelector('.pv-fsmcbtn'), dg = null;
       function isOff() { return ls('fsmc.off') === '1'; }
       function paintBtn() {
-        if (!fsmcBtn) return; var on = !isOff();
+        if (!fsmcBtn || P.clickDock) return; var on = !isOff();                          // 이름 · 상태는 clickdock.js 가 (클릭 · BPM만 · 숨김)
         fsmcBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); fsmcBtn.title = on ? '클릭 창 숨기기' : '클릭 창 보이기';
       }
       function lim() { var r = el.getBoundingClientRect(); return { w: Math.max(0, r.width - box.offsetWidth - 16), h: Math.max(0, r.height - box.offsetHeight - 16), r: r }; }
@@ -4304,11 +4304,11 @@
         paintBtn();
       }
       function setOff(v) {
-        ls('fsmc.off', v ? '1' : '0'); sync();
+        ls('fsmc.off', v ? '1' : '0'); sync(); P.emit('clickview');
         toast(v ? '클릭 창을 껐어요 — 위 메뉴의 「클릭」으로 다시 켤 수 있어요' : '클릭 창을 켰어요 — 빈 곳을 끌어 옮길 수 있어요', false, 2200);
       }
-      if (fsmcBtn) fsmcBtn.addEventListener('click', function (e) { e.stopPropagation(); setOff(!isOff()); try { fsBar(true); } catch (x) { /* 메뉴 */ } });
-      paintBtn();
+      if (fsmcBtn) fsmcBtn.addEventListener('click', function (e) { e.stopPropagation(); if (P.clickDock && P.clickDock.cycle) P.clickDock.cycle(); else setOff(!isOff()); try { fsBar(true); } catch (x) { /* 메뉴 */ } });
+      paintBtn(); P.fsmcSync = sync;
       P.on('fs', function (on) {
         if (on && !S.worship) { setWorship(true, true); toast('전체 화면 — 예배 모드로 바꿨어요 (페이지 넘김 · 클릭만)', false, 2200); }   // 전체 화면 = 자동 예배 모드
         sync();
