@@ -6,14 +6,14 @@
    · live-ark.css 다음에 불러옵니다 (routes/live.js). live-ark.css 안에 직접 적힌 주황 · 청록도 허브 색으로 바꿔 두었습니다
    ============================================================ */
 html body .pv {
-  --ak-on: #CFAE6E; --ak-on-ink: #1A160E; --ak-on-soft: rgba(207, 174, 110, .15); --ak-on-edge: rgba(211, 182, 124, .45); --ak-on-text: #E3D0AB;
-  --ak-go: #CFAE6E; --ak-go-ink: #1A160E; --ak-go-soft: rgba(207, 174, 110, .15); --ak-go-text: #E3D0AB; --ak-go-edge: rgba(211, 182, 124, .45);
+  --ak-on: #CFAE6E; --ak-on-ink: #1F4E9E; --ak-on-soft: rgba(207, 174, 110, .15); --ak-on-edge: rgba(211, 182, 124, .45); --ak-on-text: #E3D0AB;
+  --ak-go: #CFAE6E; --ak-go-ink: #1F4E9E; --ak-go-soft: rgba(207, 174, 110, .15); --ak-go-text: #E3D0AB; --ak-go-edge: rgba(211, 182, 124, .45);
   --ak-head: #E3D0AB;
 }
 html[data-theme="light"] body .pv {
-  --ak-on: #204B40; --ak-on-ink: #FBF8F1; --ak-on-soft: #EAF2EF; --ak-on-edge: rgba(32, 75, 64, .3); --ak-on-text: #204B40;
-  --ak-go: #8A5F22; --ak-go-ink: #FFFFFF; --ak-go-soft: #F6EEDF; --ak-go-text: #7A531C; --ak-go-edge: #E3CFA9;
-  --ak-head: #204B40;
+  --ak-on: #16316B; --ak-on-ink: #F1F5FB; --ak-on-soft: #E7EDF5; --ak-on-edge: rgba(22, 49, 107, .3); --ak-on-text: #16316B;
+  --ak-go: #1F4E9E; --ak-go-ink: #FFFFFF; --ak-go-soft: #E0E8F5; --ak-go-text: #1F4E9E; --ak-go-edge: #E3CFA9;
+  --ak-head: #16316B;
 }
 
 /* 방송팀 보기 링크(읽기 전용) — 필기 도구는 감춤 */

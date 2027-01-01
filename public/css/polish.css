@@ -4,12 +4,12 @@
    unslop by @heydamir (CC BY 4.0) */
 
 /* ---------- 2. 색 — 금색은 한두 곳에만, 그림자는 짧고 옅게 ---------- */
-html body .v13-livebar-rec { background: #22302A !important; color: #E2CC97 !important; }
+html body .v13-livebar-rec { background: #13295A !important; color: #F0D79C !important; }
 html body .v13-livebar,
-html body .hm-cta2 { box-shadow: 0 4px 12px rgba(15, 26, 22, 0.18) !important; }
-html body .ph-me-sheet { box-shadow: 0 -8px 24px rgba(15, 26, 22, 0.16) !important; }
-html body .hm-ck.ok i { background: transparent !important; color: #E2CC97 !important; }
-html body .yn .s13 .s13-genlink { background: transparent !important; border-color: #2C3A33 !important; }
+html body .hm-cta2 { box-shadow: 0 4px 12px rgba(11, 27, 63, 0.18) !important; }
+html body .ph-me-sheet { box-shadow: 0 -8px 24px rgba(11, 27, 63, 0.16) !important; }
+html body .hm-ck.ok i { background: transparent !important; color: #F0D79C !important; }
+html body .yn .s13 .s13-genlink { background: transparent !important; border-color: #152F68 !important; }
 
 /* 유리(blur) 효과 빼기 — 배경은 원래 단색이라 모습은 같고 스크롤이 가벼워짐 */
 html body .ph-hubnav,
@@ -17,12 +17,12 @@ html body .ph-hero-btn,
 html body .yn .l13-list > li.l13-song { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* ---------- 4. 송폼 — 화살표로 잇는 한 줄 (시그니처) ---------- */
-html body .cn-ftext.cn-fline { display: block !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; border-radius: 0 !important; font-size: 15px !important; font-weight: 500 !important; line-height: 1.7 !important; letter-spacing: 0 !important; color: #17201C !important; }
+html body .cn-ftext.cn-fline { display: block !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; border-radius: 0 !important; font-size: 15px !important; font-weight: 500 !important; line-height: 1.7 !important; letter-spacing: 0 !important; color: #0B1B3F !important; }
 html body .cn-fline .cn-fl { white-space: nowrap; }
-html body .cn-fline .cn-fl small { font-size: 12px; font-weight: 400; color: #6B716D; }
-html body .cn-fline .cn-fl-inst { color: #6B716D; font-weight: 400; }
-html body .cn-fline .cn-fl-key { color: #7A5F2A; }
-html body .cn-fline i.cn-fl-sep { font-style: normal !important; margin: 0 !important; color: #B7AC8E !important; font-weight: 400 !important; }
+html body .cn-fline .cn-fl small { font-size: 12px; font-weight: 400; color: #546688; }
+html body .cn-fline .cn-fl-inst { color: #546688; font-weight: 400; }
+html body .cn-fline .cn-fl-key { color: #1F4E9E; }
+html body .cn-fline i.cn-fl-sep { font-style: normal !important; margin: 0 !important; color: #8A9CBB !important; font-weight: 400 !important; }
 
 /* ---------- 5. 글자 — 서체 상속 · 굵기 400~600 · 크기는 정수 11px 이상 ---------- */
 :where(.ph-wrap) :where(button, input, select, textarea) { font-family: inherit; }

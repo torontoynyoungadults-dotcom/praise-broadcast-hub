@@ -15,7 +15,7 @@
     t = 'light';                                    // V13 — 허브 화면은 늘 밝은 화면 (저녁 7시 자동 어둡게 끔 · 라이브 악보는 따로)
     root.setAttribute('data-theme', 'light');
     if (!auto) { if (window.PHThemeMode) window.PHThemeMode.setManual(theme()); else put(THEME_KEY, theme()); }
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#F4F2EC' : '#0D1110');
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', '#0B1B3F');
     paint();
   }
 

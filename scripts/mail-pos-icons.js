@@ -1,5 +1,5 @@
-// 메일 "함께 서는 분" 포지션 아이콘 원본 (24 격자 · 선 1.5 · 상록 + 황동). PNG 는 public/img/pos/*.png — 96px, 32 격자 타일(#EEF3F0) 위에 4px 여백.
-const G = '#1F4A3F', B = '#B08A4A';
+// 메일 "함께 서는 분" 포지션 아이콘 원본 (24 격자 · 선 1.5 · 네이비 + 금). PNG 는 public/img/pos/*.png — 96px, 32 격자 타일(#EDF1F9) 위에 4px 여백.
+const G = '#0B1B3F', B = '#C9A052';
 const st = `fill="none" stroke="${G}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"`;
 const mic = `<rect x="9.25" y="3.5" width="5.5" height="9.5" rx="2.75" ${st}/><path d="M6.5 10.5a5.5 5.5 0 0 0 11 0M12 16v4M9 20h6" ${st}/><path d="M9.25 7.2h2M9.25 9.4h2" stroke="${B}" stroke-width="1.2" stroke-linecap="round"/>`;
 module.exports = {

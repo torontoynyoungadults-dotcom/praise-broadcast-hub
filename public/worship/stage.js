@@ -83,7 +83,7 @@
         '<button type="button" class="st-tb" data-a="log" title="받은 요청 기록"><span aria-hidden="true">☰</span><em> 기록</em><i class="st-badge" hidden></i></button>' +
         '<button type="button" class="st-tb" data-a="sound" aria-pressed="false" title="요청이 올 때 소리"></button>' +
         '<button type="button" class="st-tb st-fsb" data-a="fs" title="전체 화면" aria-label="전체 화면">⛶</button>' +
-        '<a class="st-tb st-help" href="' + h(B.guide || '/guide#stage') + '" target="_blank" rel="noopener" title="사용설명서" aria-label="사용설명서">?</a>' +
+        (B.guide === '' ? '' : '<a class="st-tb st-help" href="' + h(B.guide || '/guide#stage') + '" target="_blank" rel="noopener" title="사용설명서" aria-label="사용설명서">?</a>') +
       '</div>' +
     '</header>' +
     '<main class="st-main">' +

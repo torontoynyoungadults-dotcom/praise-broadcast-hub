@@ -9,8 +9,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0F1A16",
-  "theme_color": "#0F1A16",
+  "background_color": "#0B1B3F",
+  "theme_color": "#0B1B3F",
   "categories": [
     "music",
     "productivity"

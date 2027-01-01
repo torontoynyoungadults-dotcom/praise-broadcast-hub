@@ -14,35 +14,35 @@
   --tone-line: rgba(var(--tone-rgb, 181,141,60), .28);
 
   /* 글자 */
-  --ink-1: #11201D;
-  --ink-2: #22403A;
-  --ink-3: #5A554E;
-  --ink-4: #7C766E;
+  --ink-1: #0E1F45;
+  --ink-2: #152E65;
+  --ink-3: #3E4E6A;
+  --ink-4: #576D93;
 
   /* 면 */
   --surface: #FFFFFF;
-  --canvas: #F4F2EE;
-  --sunken: #EAE7E1;
-  --night: #08100E;
-  --night-2: #101d1b;
-  --night-3: #192e29;
+  --canvas: #EAF0F8;
+  --sunken: #D9E3F2;
+  --night: #0B1834;
+  --night-2: #0D1E42;
+  --night-3: #112653;
   --night-ink: #FFFFFF;
-  --night-sub: #D2CCC4;
+  --night-sub: #BDC7D9;
 
   /* 선 */
-  --hair: rgba(17, 32, 29, .13);
-  --hair-2: rgba(17, 32, 29, .21);
+  --hair: rgba(14, 31, 69, .13);
+  --hair-2: rgba(14, 31, 69, .21);
   --hair-night: rgba(255, 255, 255, .14);
 
   /* 상태색 */
-  --good: #1D7A56;  --good-bg: #E6F2EC;
-  --warn: #A17D36;  --warn-bg: #FBF2E1;
-  --bad:  #a17d36;  --bad-bg:  #F2EAD9;
+  --good: #1C3E88;  --good-bg: #E4EAF4;
+  --warn: #1F4E9E;  --warn-bg: #E6ECF7;
+  --bad:  #1F4E9E;  --bad-bg:  #D9E3F2;
 
   /* 그림자 */
-  --sh-1: 0 1px 2px rgba(17,32,29,.05);
-  --sh-2: 0 2px 8px rgba(17,32,29,.06), 0 1px 2px rgba(17,32,29,.04);
-  --sh-3: 0 10px 30px rgba(17,32,29,.11), 0 2px 6px rgba(17,32,29,.05);
+  --sh-1: 0 1px 2px rgba(14,31,69,.05);
+  --sh-2: 0 2px 8px rgba(14,31,69,.06), 0 1px 2px rgba(14,31,69,.04);
+  --sh-3: 0 10px 30px rgba(14,31,69,.11), 0 2px 6px rgba(14,31,69,.05);
 
   /* 모서리 */
   --r-xs: 8px; --r-sm: 10px; --r-md: 13px; --r-lg: 17px; --r-xl: 21px;
@@ -57,7 +57,7 @@
   --orange: var(--tone);
   --danger: var(--bad);
   --low: var(--bad);
-  --mid: #A17D36;
+  --mid: #1F4E9E;
   --mid-bg: var(--bad-bg);
   --absent: var(--bad);
   --absent-bg: var(--bad-bg);
@@ -122,20 +122,20 @@ select {
 /* Theme.html 1757–1768 */
 html[data-theme="light"] {
   color-scheme: light;
-  --lt-bg: #F2F7F4; --lt-card: #FFFFFF; --lt-card-2: #F9FBFA; --lt-sunk: #ECF5F1;
-  --lt-ink: #122722; --lt-ink-2: #2c5c51; --lt-ink-3: #678880; --lt-ink-4: #9AB2AC;
-  --lt-line: rgba(18,39,34,.09); --lt-line-2: rgba(18,39,34,.16);
-  --lt-or: #1F4A3F; --lt-or-ink: #8A5F22; --lt-or-soft: rgba(31,74,63,.14); --lt-on-or: #15211D;   /* v6.1 — 밝은 화면 메인 색 #F39E70 (글씨용은 진한 청록 #A94B1F · 색 칸 위 글씨 #17302A) */
-  --lt-sh-1: 0 1px 2px rgba(18,39,34,.05);
-  --lt-sh-2: 0 1px 2px rgba(18,39,34,.04), 0 6px 20px rgba(18,39,34,.06);
-  --lt-ring: 0 0 0 3px rgba(31,74,63,.32);
-  --accent: #1F4A3F !important; --tone: #1F4A3F !important; --tone-rgb: 243,158,112 !important;   /* v6.1 — 모든 페이지의 강조색이 밝은 화면에서는 #F39E70 (관리 화면이 영역마다 넣는 색보다 우선) */
+  --lt-bg: #F0F4F9; --lt-card: #FFFFFF; --lt-card-2: #F8FAFC; --lt-sunk: #EAEFF7;
+  --lt-ink: #0F224A; --lt-ink-2: #1A3A7E; --lt-ink-3: #5B6F94; --lt-ink-4: #91A0BB;
+  --lt-line: rgba(15,34,74,.09); --lt-line-2: rgba(15,34,74,.16);
+  --lt-or: #16306A; --lt-or-ink: #1F4E9E; --lt-or-soft: rgba(22,48,106,.14); --lt-on-or: #0F2148;   /* v6.1 — 밝은 화면 메인 색 #F39E70 (글씨용은 진한 청록 #A94B1F · 색 칸 위 글씨 #17302A) */
+  --lt-sh-1: 0 1px 2px rgba(15,34,74,.05);
+  --lt-sh-2: 0 1px 2px rgba(15,34,74,.04), 0 6px 20px rgba(15,34,74,.06);
+  --lt-ring: 0 0 0 3px rgba(22,48,106,.32);
+  --accent: #16306A !important; --tone: #16306A !important; --tone-rgb: 243,158,112 !important;   /* v6.1 — 모든 페이지의 강조색이 밝은 화면에서는 #F39E70 (관리 화면이 영역마다 넣는 색보다 우선) */
 }
 html[data-theme="light"] body { background: var(--lt-bg); color: var(--lt-ink); }
 /* Theme.html 1840–1846 */
 html[data-theme="light"] body input:not([type=checkbox]):not([type=radio]):not([type=range]),
 html[data-theme="light"] body select, html[data-theme="light"] body textarea {
-  background-color: #FFFFFF !important; border: 1px solid #D0DCD9 !important; color: var(--lt-ink) !important; box-shadow: var(--lt-sh-1) !important;
+  background-color: #FFFFFF !important; border: 1px solid #C5D3E7 !important; color: var(--lt-ink) !important; box-shadow: var(--lt-sh-1) !important;
 }
 html[data-theme="light"] body input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
 html[data-theme="light"] body select:focus, html[data-theme="light"] body textarea:focus { border-color: var(--lt-or) !important; box-shadow: var(--lt-ring) !important; outline: none !important; }
@@ -143,9 +143,9 @@ html[data-theme="light"] body input::placeholder, html[data-theme="light"] body 
 /* Theme.html 1913–1916 */
 html[data-theme="light"] body :is(.pv, .yg, .fp) input:not([type=checkbox]):not([type=radio]):not([type=range]),
 html[data-theme="light"] body :is(.pv, .yg, .fp) select, html[data-theme="light"] body :is(.pv, .yg, .fp) textarea {
-  background-color: rgba(18,39,34,.05) !important; border-color: rgba(18,39,34,.16) !important; color: #122722 !important;
+  background-color: rgba(15,34,74,.05) !important; border-color: rgba(15,34,74,.16) !important; color: #0F224A !important;
 }
 /* Theme.html 1989–1991 */
 html[data-theme="light"] body input:not([type=checkbox]):not([type=radio]):not([type=range]), html[data-theme="light"] body select, html[data-theme="light"] body textarea {
-  border: 1px solid #9AB2AC !important;
+  border: 1px solid #91A0BB !important;
 }

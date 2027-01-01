@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="512" height="512">
-  <!-- V13 "흑녹 · 금": 흑녹 #0F1A16 · 언덕 #17261F · 금 #C6A664 · 밝은 금 #E2CC97 -->
+  <!-- V13 "네이비 · 금": 네이비 #0B1B3F · 언덕 #142B5E · 금 #D9B56A · 밝은 금 #F0D79C -->
   <defs><clipPath id="sh"><rect width="180" height="180" rx="40"/></clipPath></defs>
   <g clip-path="url(#sh)">
-    <rect width="180" height="180" fill="#0F1A16"/>
+    <rect width="180" height="180" fill="#0B1B3F"/>
     
-    <g transform="translate(90 90) scale(1.0) translate(-90 -90)"><g fill="none" stroke="#C6A664" stroke-width="9" stroke-linecap="round"><path d="M48.6 55.3 A54 54 0 0 0 48.6 124.7" opacity="1"/><path d="M131.4 55.3 A54 54 0 0 1 131.4 124.7" opacity="1"/></g><circle cx="90" cy="90" r="38" fill="#C6A664"/><rect x="84" y="64" width="12" height="52" fill="#0F1A16"/><rect x="69" y="78" width="42" height="12" fill="#0F1A16"/></g>
+    <g transform="translate(90 90) scale(1.0) translate(-90 -90)"><g fill="none" stroke="#D9B56A" stroke-width="9" stroke-linecap="round"><path d="M48.6 55.3 A54 54 0 0 0 48.6 124.7" opacity="1"/><path d="M131.4 55.3 A54 54 0 0 1 131.4 124.7" opacity="1"/></g><circle cx="90" cy="90" r="38" fill="#D9B56A"/><rect x="84" y="64" width="12" height="52" fill="#0B1B3F"/><rect x="69" y="78" width="42" height="12" fill="#0B1B3F"/></g>
   </g>
 </svg>

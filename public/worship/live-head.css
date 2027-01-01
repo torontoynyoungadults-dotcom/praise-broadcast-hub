@@ -224,14 +224,14 @@ html body .pv .pv-keyctl .pv-b:disabled, html body .pv .pv-fsbar .pv-ksbtn:disab
 html body .pv .pv-keyctl .pv-kslbl { min-width: 64px; white-space: nowrap; font-size: 13px; }
 html body .pv .pv-kslbl.on { color: var(--lg-a-text, #E3D0AB) !important; border-color: rgba(207, 174, 110, .7) !important; background: rgba(207, 174, 110, .16) !important; }
 html body .pv .pv-fsbar .pv-fsks { display: inline-block; min-width: 58px; text-align: center; font-weight: 800; font-size: 13px; white-space: nowrap; }
-html[data-theme="light"] body .pv .pv-kslbl.on { color: #0E7C86 !important; border-color: rgba(14, 124, 134, .6) !important; background: rgba(14, 124, 134, .1) !important; }
+html[data-theme="light"] body .pv .pv-kslbl.on { color: #1B3D86 !important; border-color: rgba(27, 61, 134, .6) !important; background: rgba(27, 61, 134, .1) !important; }
 html body .pv .pv-drawer .pv-keyctl { display: flex; gap: 6px; padding: 4px 0 8px; }
 html body .pv .pv-drawer .pv-keyctl .pv-b { flex: 1 1 0; height: 46px; font-size: 16px; }
 html body .pv .pv-drawer .pv-keyctl .pv-kslbl { flex: 1.6 1 0; }
 
 /* V890 — 바꾼 키를 팀에 「저장」 (팀장 · 인도자, 팀 키와 다를 때만) */
 html body .pv .pv-keyctl .pv-kssave { min-width: 52px; color: #1a0f05 !important; background: linear-gradient(135deg, #ff9d47, #ff7a1c) !important; border-color: transparent !important; font-size: 13px; }
-html[data-theme="light"] body .pv .pv-keyctl .pv-kssave { color: #fff !important; background: #0E7C86 !important; }
+html[data-theme="light"] body .pv .pv-keyctl .pv-kssave { color: #fff !important; background: #1B3D86 !important; }
 html body .pv .pv-kssave[hidden] { display: none !important; }
 
 /* V892 — 참고 음원 (유튜브 옆) */

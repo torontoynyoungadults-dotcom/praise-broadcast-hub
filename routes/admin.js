@@ -61,7 +61,7 @@ function teamRow(t) {
 router.get('/admin', requireMember, async (req, res) => {
   const [teams, tagline] = await Promise.all([
     sheetsDb.readAll('찬양팀'),
-    sheetsDb.getSetting('태그라인', '소망이 넘치는 교회'),
+    sheetsDb.getSetting('태그라인', '영락 50년, 영원한 기쁨이 있는 교회'),
   ]);
   const activeTeams = teams.filter((t) => String(t['활성여부']).toUpperCase() !== 'FALSE');
   // 인쇄용 PDF 구글 드라이브 폴더 — 팀마다 (lib/pkgDrive.js)
@@ -414,8 +414,8 @@ router.get('/admin/practice-mail/preview', requireAdmin, async (req, res) => {
   const kind = req.query.kind === 'sun' ? 'sun' : 'prac';
   const m = await reminder.preview(team, req.member, kind).catch((e) => { console.error('[안내 미리보기 실패]', e.message); return null; });
   if (!m) return res.type('html').send('<p style="font:16px sans-serif;padding:24px">앞으로 4주 안에 정해진 연습이 없어서 미리 볼 메일이 없어요.</p>');
-  const bar = `<div style="font:14px/1.5 -apple-system,sans-serif;background:#122722;color:#F5F0E4;padding:12px 16px;">
-    <b>메일 미리보기</b> · 받는 사람 ${esc(m.to)}${m.sample ? ' · <span style="color:#D6B97F">앞으로 서는 날이 없어 가장 가까운 날로 만든 견본이에요</span>' : ''}<br>
+  const bar = `<div style="font:14px/1.5 -apple-system,sans-serif;background:#0B1B3F;color:#FFFFFF;padding:12px 16px;">
+    <b>메일 미리보기</b> · 받는 사람 ${esc(m.to)}${m.sample ? ' · <span style="color:#F0D79C">앞으로 서는 날이 없어 가장 가까운 날로 만든 견본이에요</span>' : ''}<br>
     제목: ${esc(m.subject)}<br>푸시: ${esc(m.push.title)} — ${esc(m.push.body)}</div>`;
   res.type('html').send(m.html.replace(/<body([^>]*)>/, '<body$1>' + bar));
 });
@@ -468,7 +468,7 @@ router.get('/admin/event-mail/preview', requireAdmin, async (req, res) => {
   try {
     const r = await require('../lib/eventMail').preview(myTeam(req), String(req.query.id || ''), String(req.member['이름'] || '').trim());
     if (r.why) return say(r.why);
-    const bar = `<div style="font:14px/1.6 -apple-system,sans-serif;background:#122722;color:#F5F0E4;padding:12px 16px;"><b>메일 미리보기</b> · 받는 사람 ${esc(['미디어팀'].concat(r.people).join(', '))}<br>제목: ${esc(r.m.subject)}<br>첨부: ${esc(r.pkg.name)}.pdf (${r.pkg.pages}페이지)</div>`;
+    const bar = `<div style="font:14px/1.6 -apple-system,sans-serif;background:#0B1B3F;color:#FFFFFF;padding:12px 16px;"><b>메일 미리보기</b> · 받는 사람 ${esc(['미디어팀'].concat(r.people).join(', '))}<br>제목: ${esc(r.m.subject)}<br>첨부: ${esc(r.pkg.name)}.pdf (${r.pkg.pages}페이지)</div>`;
     res.set('Cache-Control', 'no-store').type('html').send(r.m.html.replace(/<body([^>]*)>/, '<body$1>' + bar));
   } catch (e) { console.error('[주일 외 예배 메일 미리보기 실패]', e && e.message); say('미리보기를 만들지 못했어요. 잠시 뒤 다시 해 주세요.'); }
 });
@@ -479,8 +479,8 @@ router.get('/admin/media-mail/preview', requireAdmin, async (req, res) => {
     if (r.why) return say(`${r.why} — 콘티가 올라오면 미리 볼 수 있어요.`);
     if (req.query.kind === 'chg' && !r.prev) return say('이번 주일 메일을 아직 안 보냈어요. 먼저 보낸 뒤에 바뀐 곳이 생기면 여기서 볼 수 있어요.');
     if (req.query.kind === 'chg' && !r.changed) return say('보낸 뒤로 바뀐 곳이 없어요. 이대로면 토요일 오후 6시에 [변경] 메일은 안 가요.');
-    const wait = r.state && !r.state.ready ? `<br><span style="color:#D6B97F">아직 자동으로는 안 나가요 — 콘티 준비 중${(r.state.missing || []).length ? ' (악보 없음: ' + esc(r.state.missing.join(', ')) + ')' : ''}</span>` : '';
-    const bar = `<div style="font:14px/1.6 -apple-system,sans-serif;background:#122722;color:#F5F0E4;padding:12px 16px;"><b>메일 미리보기</b> · 받는 사람 ${esc(r.to)}<br>제목: ${esc(r.m.subject)}<br>첨부: ${esc(r.pkg.name)}.pdf (${r.pkg.pages}페이지)${wait}</div>`;
+    const wait = r.state && !r.state.ready ? `<br><span style="color:#F0D79C">아직 자동으로는 안 나가요 — 콘티 준비 중${(r.state.missing || []).length ? ' (악보 없음: ' + esc(r.state.missing.join(', ')) + ')' : ''}</span>` : '';
+    const bar = `<div style="font:14px/1.6 -apple-system,sans-serif;background:#0B1B3F;color:#FFFFFF;padding:12px 16px;"><b>메일 미리보기</b> · 받는 사람 ${esc(r.to)}<br>제목: ${esc(r.m.subject)}<br>첨부: ${esc(r.pkg.name)}.pdf (${r.pkg.pages}페이지)${wait}</div>`;
     res.set('Cache-Control', 'no-store').type('html').send(r.m.html.replace(/<body([^>]*)>/, '<body$1>' + bar));
   } catch (e) { console.error('[미디어팀 메일 미리보기 실패]', e && e.message); say('미리보기를 만들지 못했어요. 잠시 뒤 다시 해 주세요.'); }
 });

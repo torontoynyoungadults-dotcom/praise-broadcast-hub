@@ -90,12 +90,12 @@ function offlinePage() {
     }).join('');
     return new Response(
       '<!doctype html><html lang="ko"><meta charset="utf-8"><title>인터넷 없음</title>' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0F1A16">' +
-      '<style>body{margin:0;font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Segoe UI",sans-serif;background:#F2F1EE;color:#17201C;line-height:1.55;word-break:keep-all}' +
-      'header{background:#0F1A16;color:#ECE6D9;padding:calc(env(safe-area-inset-top) + 40px) 20px 26px}header>div,main{max-width:560px;margin:0 auto}h1{margin:0;font-size:24px;font-weight:600}header p{margin:8px 0 0;font-size:15px;color:#D9D2C3}' +
-      'main{padding:16px 16px 40px}h2{font-size:18px;margin:6px 4px 10px}ul{list-style:none;margin:0;padding:0;background:#fff;border:1px solid #E4E3DF}li{padding:16px;border-bottom:1px solid #EEEDEA}li:last-child{border:0}li b{font-size:18px}' +
-      'li span{display:flex;gap:8px;margin-top:10px}li a,button{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid #CFCDC6;background:#fff;color:#17201C;text-decoration:none;font:inherit;font-size:15px;box-sizing:border-box}' +
-      'li a.p{background:#0F1A16;border-color:#0F1A16;color:#ECE6D9;font-weight:700}button{width:100%;margin-top:14px;cursor:pointer}</style>' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0B1B3F">' +
+      '<style>body{margin:0;font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Segoe UI",sans-serif;background:#E9EFF8;color:#0B1B3F;line-height:1.55;word-break:keep-all}' +
+      'header{background:#0B1B3F;color:#FFFFFF;padding:calc(env(safe-area-inset-top) + 40px) 20px 26px}header>div,main{max-width:560px;margin:0 auto}h1{margin:0;font-size:24px;font-weight:700}header p{margin:8px 0 0;font-size:15px;color:#DCE4F4}' +
+      'main{padding:16px 16px 40px}h2{font-size:18px;margin:6px 4px 10px}ul{list-style:none;margin:0;padding:0;background:#fff;border:1px solid #CFD9EA}li{padding:16px;border-bottom:1px solid #DCE4F0}li:last-child{border:0}li b{font-size:18px}' +
+      'li span{display:flex;gap:8px;margin-top:10px}li a,button{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid #B9C7DF;background:#fff;color:#0B1B3F;text-decoration:none;font:inherit;font-size:15px;box-sizing:border-box}' +
+      'li a.p{background:#0B1B3F;border-color:#0B1B3F;color:#FFFFFF;font-weight:700}button{width:100%;margin-top:14px;cursor:pointer}</style>' +
       '<header><div><h1>인터넷에 연결되지 않았어요</h1><p>' + (list ? '이 화면은 이 기기에 저장되어 있지 않아요. 저장해 둔 예배는 열 수 있어요.' : '연결되면 다시 열어 주세요.') + '</p></div></header>' +
       '<main>' + (list ? '<h2>저장해 둔 예배</h2><ul>' + list + '</ul>' : '<p>저장해 둔 예배가 아직 없어요. 인터넷이 될 때 콘티에서 「저장」 을 누르면 다음부터 인터넷 없이도 열려요.</p>') +
       '<button type="button" onclick="location.reload()">다시 연결해 보기</button></main></html>',

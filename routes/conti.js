@@ -1011,11 +1011,11 @@ function sameAsHtml(team, scope, conti) {
 }
 
 const ADD_IC = {
-  yt: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C6A664" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13"></rect><path d="M10 9.5v5l4.5-2.5z" fill="#C6A664"></path></svg>',
-  up: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#17201C" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"></path></svg>',
+  yt: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F4E9E" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13"></rect><path d="M10 9.5v5l4.5-2.5z" fill="#1F4E9E"></path></svg>',
+  up: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"></path></svg>',
   search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>',
   link: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>',
-  plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6A664" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>',
+  plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D9B56A" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>',
 };
 /** 한 곡 올리기 폼 (디자인 "찬양 올리기") — pick=true 면 "어디에 넣을까요" (콘티 · 설교 후 찬양 · 폐회송) 를 고름 */
 function addOneForm(kind, team, scope, roster, byPos, pick) {
@@ -1697,21 +1697,21 @@ function afterRowsHtml(w) {
 /** 녹음 올리기 (파일 · 링크) — 콘티의 녹음 칸 · 레코딩 화면이 같이 씀 */
 function recUploadHtml(team, scope, o) {
   return `<details class="r13-up"${o && o.open ? ' open' : ''}>
-      <summary><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#C6A664" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>${esc((o && o.label) || '녹음 올리기')}</span><small>파일 · 링크</small></summary>
+      <summary><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#D9B56A" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>${esc((o && o.label) || '녹음 올리기')}</span><small>파일 · 링크</small></summary>
       <form method="post" action="/conti/recordings" enctype="multipart/form-data" class="a13-form r13-form" data-rec-form>
         <input type="hidden" name="team" value="${esc(team)}">${scopeHidden(scope)}${o && o.back ? `<input type="hidden" name="back" value="${esc(o.back)}">` : ''}
         <fieldset class="a13-kind"><legend>어떤 녹음인가요</legend><div>
           <label><input type="radio" name="구분" value="연습" checked>연습</label><label><input type="radio" name="구분" value="예배">예배</label><label><input type="radio" name="구분" value="참고">참고 음원</label>
         </div></fieldset>
-        <label class="a13-drop"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#17201C" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><b>녹음 · 영상 파일 고르기</b><small data-a13-files>MP3 · M4A · WAV · MP4 · 영상도 (최대 800MB)</small>
+        <label class="a13-drop"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><b>녹음 · 영상 파일 고르기</b><small data-a13-files>MP3 · M4A · WAV · MP4 · 영상도 (최대 800MB)</small>
           <input type="file" name="파일" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac" onchange="var s=this.parentNode.querySelector('[data-a13-files]');if(s)s.textContent=this.files.length?this.files[0].name+' · '+Math.round(this.files[0].size/1048576)+'MB':'MP3 · M4A · WAV · MP4 · 영상도 (최대 800MB)'"></label>
-        <div class="a13-title"><label>제목 <small style="display:inline;color:#5C6660;">비워 두면 파일 이름 · 링크 제목으로</small></label>
+        <div class="a13-title"><label>제목 <small style="display:inline;color:#4A5A7A;">비워 두면 파일 이름 · 링크 제목으로</small></label>
           <input type="text" name="제목" placeholder="예: 11/6 연습 전체" autocomplete="off"></div>
         <details class="r13-alt"><summary>파일 대신 링크로</summary>
           <input class="a13-link" type="text" name="링크" placeholder="유튜브 · 드라이브 · 음원 주소">
           <input class="a13-link" type="text" name="R2경로" placeholder="R2 파일 경로 (예: 녹음/2026-11-01/찬양.mp3) — 앱 대역폭 안 씀" autocomplete="off">
         </details>
-        <div class="a13-bar r13-bar"><button type="submit" class="a13-go"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6A664" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>올리기</span></button></div>
+        <div class="a13-bar r13-bar"><button type="submit" class="a13-go"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D9B56A" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>올리기</span></button></div>
       </form>
       <a class="r13-kakao" href="/share/ios"><b>카톡에서 바로 올리기</b><small>안드로이드: 녹음 파일 → 공유 → YN찬양팀Hub · 아이폰: 단축어 한 번 만들기 ›</small></a>
     </details>`;

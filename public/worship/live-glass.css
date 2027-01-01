@@ -56,10 +56,10 @@ html[data-theme="light"] .pv {
   --lg-ctl-hov: rgba(15, 23, 42, .08);
   --lg-ctl-edge: rgba(15, 23, 42, .06);
   --lg-ink: #111827; --lg-sub: #4B5563; --lg-dim: #8A93A3;
-  --lg-a: #204B40; --lg-a2: #8A5F22; --lg-a-ink: #FFFFFF;
-  --lg-a-soft: rgba(32, 75, 64, .12); --lg-a-edge: rgba(138, 95, 34, .40); --lg-a-text: #8A5F22;
-  --lg-a-grad: linear-gradient(135deg, #265A4C 0%, #214D42 55%, #8A5F22 100%);
-  --lg-a-glow: 0 8px 22px -8px rgba(138, 95, 34, .55);
+  --lg-a: #16316B; --lg-a2: #1F4E9E; --lg-a-ink: #FFFFFF;
+  --lg-a-soft: rgba(22, 49, 107, .12); --lg-a-edge: rgba(31, 78, 158, .40); --lg-a-text: #1F4E9E;
+  --lg-a-grad: linear-gradient(135deg, #193779 0%, #16326D 55%, #1F4E9E 100%);
+  --lg-a-glow: 0 8px 22px -8px rgba(31, 78, 158, .55);
 
   --v6-bg: var(--lg-bg); --v6-sf: var(--lg-glass); --v6-sf2: var(--lg-ctl); --v6-sf3: var(--lg-ctl-hov);
   --v6-line: rgba(15, 23, 42, .07); --v6-line2: var(--lg-edge); --v6-ink: var(--lg-ink); --v6-sub: var(--lg-sub); --v6-dim: var(--lg-dim);
@@ -70,7 +70,7 @@ html[data-theme="light"] .pv {
 
   color: var(--lg-ink);
   background:
-    radial-gradient(900px 520px at 88% -8%, rgba(39, 90, 77, .22), transparent 62%),
+    radial-gradient(900px 520px at 88% -8%, rgba(25, 56, 122, .22), transparent 62%),
     radial-gradient(760px 560px at -8% 108%, rgba(120, 150, 255, .16), transparent 60%),
     var(--lg-bg);
 }
@@ -174,7 +174,7 @@ html[data-theme="light"] .pv .pv-btn2.primary, html[data-theme="light"] .pv .pv-
 }
 html .pv .pv-big, html[data-theme="light"] .pv .pv-big {
   border-radius: 18px; background: var(--lg-a-grad); color: var(--lg-a-ink); letter-spacing: -.01em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 14px 34px -10px rgba(34, 80, 68, .6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 14px 34px -10px rgba(23, 51, 112, .6);
 }
 html .pv .pv-big.on, html[data-theme="light"] .pv .pv-big.on { background: linear-gradient(135deg, #F47A6E, #D63E33); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 14px 34px -10px rgba(214, 62, 51, .6); }
 html .pv .pv-sel, html .pv .pv-side select, html .pv .pv-side input[type="text"], html .pv .pv-side input[type="number"] {

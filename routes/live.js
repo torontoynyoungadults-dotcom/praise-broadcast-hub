@@ -240,7 +240,7 @@ async function renderLive(req, res, o) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>:where(html, body, *){touch-action:manipulation}</style>
-<meta name="theme-color" content="#0A1311">
+<meta name="theme-color" content="#0B1B3F">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="application-name" content="YN찬양팀Hub">
@@ -370,7 +370,7 @@ async function renderStage(req, res, o) {
   const label = ev ? String(ev['이름'] || '주일 외 찬양') : week.labelKo(date);
   const boot = {
     token: o.day ? liveAuth.mintDay(team, room, o.day.token) : (o.ro ? liveAuth.mintView(team, room) : liveAuth.mint(o.member, team, o.isAdmin)), room, me: o.day ? '객원' : (o.ro ? '방송팀' : String(o.member['이름'] || '')), ro: !!o.ro,
-    team, label, date, songs, lineup, back, sheets: allSheets, guide: o.guide || '/guide#stage',
+    team, label, date, songs, lineup, back, sheets: allSheets, guide: pageShell.GUIDE_ON ? o.guide || '/guide#stage' : '',
   };
   const v = `?v=${LIVE_V}`;
   res.set('Cache-Control', 'no-store');
@@ -380,7 +380,7 @@ async function renderStage(req, res, o) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>:where(html, body, *){touch-action:manipulation}</style>
-<meta name="theme-color" content="#060B0A">
+<meta name="theme-color" content="#060C1C">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="application-name" content="YN찬양팀Hub">

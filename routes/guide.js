@@ -294,7 +294,7 @@ const SECTIONS = [
 ];
 
 router.get('/guide', async (req, res) => {
-  if (!req.session) return res.redirect('/');
+  if (!req.session || !pageShell.GUIDE_ON) return res.redirect('/');
   let ctx = null;
   try { ctx = await teamContext.resolve(req); } catch (e) { ctx = null; }
   if (!ctx) return res.redirect('/logout');

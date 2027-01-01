@@ -1,0 +1,176 @@
+/* ==========================================================================
+   50주년 테마 (2027-01) — 2027 주보 디자인: 위에는 모자이크 띠 + 금 선, 아래는 흰 종이 · 네이비 글씨 · 하늘빛 안내 상자.
+   색은 tools/theme-50.js 가 각 css 에서 바꿨고, 여기는 "모양" 만. 모든 허브 화면에서 맨 마지막에 읽음 (라이브 악보는 안 읽음).
+   ========================================================================== */
+@font-face { font-family: 'Cormorant Garamond'; font-weight: 600; font-display: swap; src: url('../fonts/CormorantGaramond-SemiBold.woff2') format('woff2'); }
+:root, :root[data-theme="light"] {
+  --bg: #FFFFFF; --glass-2: #F3F6FC; --v13-sel: #EDF1F9; --on-accent: #FFFFFF;
+  --n50: #0B1B3F; --b50: #1F4E9E; --g50: #D9B56A; --gi50: #8F6A1F; --p50: #EDF1F9; --l50: #CFD9EA; --s50: #4A5A7A;
+}
+html, html body { background: #FFFFFF; }
+
+/* ---------- 머리 — 모자이크 띠 ---------- */
+html body .ph-hero.ph-hero-baronly {
+  background: #16306B linear-gradient(90deg, rgba(9,24,62,.84), rgba(9,24,62,.8) 120px, rgba(9,24,62,.12) 230px, rgba(9,24,62,.38)) !important;
+  background-image: linear-gradient(90deg, rgba(9,24,62,.84), rgba(9,24,62,.8) 120px, rgba(9,24,62,.12) 230px, rgba(9,24,62,.38)), url('../img/mosaic-deep.webp') !important;
+  background-size: auto, 1650px auto !important; background-position: 0 0, -60px -28px !important;
+  border: 0 !important; border-bottom: 2px solid var(--g50) !important;
+}
+@media (min-width: 900px) {
+  html body .ph-hero.ph-hero-baronly { background-image: linear-gradient(90deg, rgba(9,24,62,.72), rgba(9,24,62,.82) 190px, rgba(9,24,62,.12) 340px, rgba(9,24,62,.38)), url('../img/mosaic-deep.webp') !important; }
+}
+html body .ph-bar { padding-top: 16px !important; padding-bottom: 14px !important; background: none !important; border: 0 !important; }
+html body .ph-bar .ph-brand b { color: #FFFFFF !important; font-weight: 700 !important; font-size: 17px; letter-spacing: -.01em; }
+html body .ph-bar .ph-hero-btn { color: #FFFFFF !important; }
+html body .ph-wrap .ph-bar .ph-bar-me { background: var(--n50) !important; border: 1px solid #E6CB8F !important; color: #FFFFFF !important; border-radius: 6px !important; }
+html body .ph-wrap .ph-bar .ph-bar-me img { border-radius: 4px !important; }
+
+html body .ph-hero.ph-hero-baronly .ph-hero-tools { margin: 0 !important; }
+
+/* ---------- 메뉴 — 흰 바탕 ---------- */
+html body .ph-hubnav { background: #FFFFFF !important; border-bottom: 1px solid var(--l50) !important; }
+html body .ph-hubnav .ph-hubnav-in { border-bottom: 0 !important; }
+html body .ph-hubnav .ph-hubtab { color: var(--s50) !important; }
+html body .ph-hubnav .ph-hubtab.on { color: var(--n50) !important; box-shadow: inset 0 -3px 0 var(--g50) !important; }
+
+/* ---------- 제목 띠 (예전 흑녹 바탕 → 하늘빛 종이) ---------- */
+html body .h14-hi { background: #FFFFFF; color: var(--n50); padding-bottom: 20px; }
+html body .h14-hi p { color: var(--s50); }
+html body .h14-hi h1 { color: var(--n50); font-weight: 700; letter-spacing: -.02em; }
+html body .dh, html body .v13-bigdate, html body .dh + .dh-cal + .pc-tabs,
+html body .s14 .s14-top, html body .yn .s13-top, html body .v13-ptitle,
+html body .l13-top, html body .ls13-top, html body .e13-top, html body .g13-top, html body .ad13-top, html body .hm-dark { background: var(--p50) !important; color: var(--n50) !important; }
+
+/* 날짜 띠 */
+html body .dh-mode { border-color: var(--n50); background: #FFFFFF; border-radius: 6px !important; overflow: hidden; }
+html body .dh-mode a { color: var(--n50) !important; }
+html body .dh-mode a.on { background: var(--n50); color: #FFFFFF !important; }
+html body .dh .dh-d, html body .dh .dh-d small { color: var(--s50) !important; }
+html body .dh .dh-d:not(.on):hover b { color: var(--n50); }
+html body .dh .dh-d.on b { color: var(--n50); font-weight: 700; }
+html body .dh .dh-d.on small, html body .dh .dh-d.ev small { color: var(--b50) !important; font-weight: 700; }
+html body .dh .dh-sub p { color: var(--s50); }
+html body .dh .dh-sub p b, html body .dh .dh-sub button { color: var(--b50); }
+html body .dh-d:focus-visible, html body .dh-mode a:focus-visible, html body .dh-sub button:focus-visible { outline-color: var(--b50); }
+html body .dh-calg > a.on { color: #FFFFFF !important; }
+html body .pc-tabs [role="tab"] { background: #FFFFFF !important; border-color: #B9C7DF !important; color: var(--n50) !important; }
+html body .pc-tabs [role="tab"].on { background: var(--n50) !important; border-color: var(--n50) !important; color: #FFFFFF !important; }
+
+/* 스케줄 머리 */
+html body .yn .s14 .s14-top h1 { color: var(--n50) !important; font-weight: 700 !important; }
+html body .s14 .s14-top h1 b { color: var(--b50); font-weight: 700; }
+html body .s14 .s14-top p { color: #33456B; }
+html body .yn .s14 .s14-rh .tag.on { background: var(--n50) !important; border-color: var(--n50) !important; color: #FFFFFF !important; border-radius: 5px !important; }
+html body .s14 .s13-grid .c.me { background: #CFDDF2; }
+
+/* 다른 화면의 제목 띠 — 라이브러리 · 레코딩 · 주일 외 · 연습 일정 · 관리 · 사용설명서 … */
+html body :is(.l13-top, .ls13-top, .e13-top, .g13-top, .ad13-top, .hm-dark, .v13-ptitle) :is(h1, h2, b, strong) { color: var(--n50) !important; }
+html body :is(.l13-top, .ls13-top, .e13-top, .g13-top, .ad13-top, .hm-dark, .v13-ptitle) :is(p, span, small, a) { color: var(--s50) !important; }
+html body .v13-ptitle small { color: var(--gi50) !important; font-size: 13px; }
+html body .v13-ptitle p { font-size: 14px; }
+html body :is(.ls13-back, .g13-top a) { color: var(--b50) !important; }
+html body .yn .l13-top .l13-q input#rpQ:not(#_), html body .yn .l13-q input { background: #FFFFFF !important; border-color: #B9C7DF !important; color: var(--n50) !important; }
+html body .yn .l13-q input::placeholder { color: #66789C; }
+html body .yn .l13-q button { background: #FFFFFF !important; border-color: #B9C7DF !important; color: var(--b50) !important; }
+html body .yn .l13-tabs { background: #FFFFFF !important; border-top: 0 !important; border-bottom: 1px solid var(--l50) !important; }
+html body .yn .l13-tabs button { color: var(--s50) !important; }
+html body .yn .l13-tabs button.on { color: var(--n50) !important; font-weight: 700 !important; border-bottom-color: var(--g50) !important; }
+
+html body .g13-year span { color: var(--n50) !important; }
+html body .g13-year a { background: #FFFFFF; border-color: #B9C7DF; border-radius: 6px !important; }
+html body .g13-cnt div { background: #FFFFFF; }
+html body .g13-cnt .t b { color: #8A4A12 !important; }
+
+/* ---------- 섹션 — 상자 대신 굵은 한글 + 금색 영문 + 네이비 줄 (주보 그대로) ---------- */
+html body .h14-sec h2, html body .s14-sec h2, html body .s14-all h2, html body .c2-head .ph-h2, html body .ph-wrap .ph-h2 {
+  font-family: inherit !important; font-weight: 700 !important; font-size: 20px !important; letter-spacing: -.01em !important; line-height: 1.4; color: var(--n50);
+}
+html body .ph-wrap .ph-h2 { border-bottom: 1.5px solid var(--n50); padding-bottom: 7px; }
+html body .ph-wrap .ph-h2::after { display: none !important; }
+html body .c2-head .ph-h2, html body .ph-wrap .v13-sechead .ph-h2, html body .ph-wrap summary .ph-h2 { border-bottom: 0; padding-bottom: 0; }
+html body .ph-wrap .v13-sechead { border-bottom: 1.5px solid var(--n50); padding-bottom: 7px; }
+html body .ph-wrap .v13-sechead a { color: var(--b50) !important; font-weight: 700; font-size: 15px !important; }
+
+html body .ph-wrap .h14-sec, html body .ph-wrap .s14-sec { border: 0; padding: 0; margin: 32px 0 0; }
+html body .h14-sec > h2, html body .s14-sec > h2, html body .h14-notice .nt-add > summary { padding: 0 0 7px; border-bottom: 1.5px solid var(--n50); }
+html body .h14-notice .nt-add > summary h2 { padding: 0; border: 0; }
+html body .h14-notice .nt-add > summary > span { color: var(--b50); text-decoration: none; }
+html body .h14-notice > ul > li:first-child, html body .h14-sec > h2 + a, html body .s14-sec > h2 + .s14-mi { border-top: 0 !important; }
+html body #ph-tabbody > .h14-sec:last-of-type { margin-bottom: 32px; }
+
+html body #h14-nt::after, html body #h14-up::after, html body #h14-news::after, html body .s14-sec > h2::after, html body .s14-all > h2::after, html body .ph-wrap .c2-head .ph-h2::after,
+html body .ph-wrap .lu-card .v13-sechead .ph-h2::after, html body .ph-wrap .v13-recs > .v13-sechead .ph-h2::after, html body .ph-wrap .v13-recs > .ph-h2::after {
+  display: inline !important; flex: none; height: auto; width: auto; background: none; margin-left: 10px;
+  font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 15px; letter-spacing: .16em; color: var(--gi50);
+}
+html body .ph-wrap .ph-h2::after { margin-left: 0 !important; }
+html body .ph-wrap .c2-head .ph-h2, html body .ph-wrap .v13-sechead .ph-h2 { gap: 10px; }
+html body #h14-nt::after { content: 'NOTICE' / ''; }
+html body #h14-up::after, html body .s14-sec > h2::after { content: 'COMING UP' / ''; }
+html body #h14-news::after { content: 'TEAM NEWS' / ''; }
+html body .s14-all > h2::after { content: 'TEAM' / ''; }
+html body .ph-wrap .c2-head .ph-h2::after { content: 'WORSHIP' / ''; }
+html body .ph-wrap .lu-card .v13-sechead .ph-h2::after { content: 'SERVING' / ''; }
+html body .ph-wrap .v13-recs > .v13-sechead .ph-h2::after, html body .ph-wrap .v13-recs > .ph-h2::after { content: 'RECORDING' / ''; }
+
+/* 콘티 · 스케줄 섹션도 상자 없이 */
+html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.c2-card.c2-card.c2-card, html body .ph-wrap .c2-card.c2-card.c2-card.ph-card { border: 0 !important; margin: 26px 0 0 !important; }
+html body .c2-head { padding: 0 !important; border-bottom: 1.5px solid var(--n50) !important; }
+html body .c2-head button { padding: 0; color: var(--b50); }
+html body .ph-wrap .c2:not(.mini) .c2-row { padding-left: 0; padding-right: 0; grid-template-columns: 28px minmax(0, 1fr) auto; }
+html body .ph-wrap .c2:not(.mini) .c2-k { margin-right: 0; }
+html body .ph-wrap .cn-song.c2 { border-bottom-color: var(--l50) !important; }
+html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.lu-card.lu-card.lu-card, html body .ph-wrap:has(.dh) #ph-tabbody .ph-card.v13-recs.v13-recs.v13-recs { border: 0 !important; padding: 0 !important; margin: 34px 0 0 !important; }
+html body .s14 .s13-main { border: 0; margin-top: 34px; }
+html body .s14-all { padding: 0; border-bottom: 1.5px solid var(--n50); }
+html body .s14 .s14-all .s14-views button:last-child { padding-right: 0; }
+html body .s14-filt { padding: 0; }
+html body .s14 .s13-row:not(.open) .s14-rh { padding-left: 0 !important; padding-right: 0 !important; }
+html body .s14 .s13-mon h2 { padding-left: 0; padding-right: 0; }
+html body .s14 .s13-row.open { background: var(--p50); border-radius: 8px !important; border: 0; margin: 4px 0; }
+
+/* ---------- 곡 — 번호 · 설교 후는 금, 곡 이름은 굵은 고딕, Key 는 주보의 「1부」 표시처럼 ---------- */
+html body .c2-no, html body .c2 .cn-no { color: var(--gi50) !important; font-weight: 700 !important; }
+html body .c2 .c2-t small { color: var(--gi50); }
+html body .c2 .c2-t b { font-family: inherit; font-weight: 700; letter-spacing: -.01em; }
+html body .c2 .c2-k { border-radius: 5px !important; overflow: hidden; }
+html body .c2 .c2-k b:first-child { background: var(--n50); color: #FFFFFF; }
+html body .c2 .c2-k b:first-child small { color: #DCE4F4; }
+html body .lu-card .ph-poscell:first-child { background: var(--p50) !important; }
+html body .lu-card .ph-poscell:first-child .ph-chipname { font-family: inherit !important; font-weight: 700 !important; }
+
+/* ---------- 다음 차례 카드 ---------- */
+html body .ph-wrap .h14-card { border-color: var(--l50); border-radius: 8px !important; padding-top: 0; overflow: hidden; }
+html body .h14-card .h14-top { margin: 0 -16px; padding: 18px 16px 16px; background: var(--p50); }
+html body .h14-card .h14-top h2 { font-weight: 700; font-size: 24px; }
+html body .h14-card .h14-top > span { font-family: inherit; font-weight: 700; font-size: 17px; line-height: 32px; color: var(--b50); }
+html body .h14-card .h14-info { border-top: 0; padding-top: 0; }
+html body .h14-card .h14-songs { border-top: 1.5px solid var(--n50); margin-top: 14px; }
+html body .ph-wrap .hm-intro { border-color: var(--l50); border-radius: 8px !important; margin: 14px 0 0; }
+html body .hm-intro h2 { font-family: inherit; }
+html body .ph-wrap .hm-intro .n { color: var(--gi50); border-radius: 5px !important; }
+
+/* ---------- 모서리 — 단추 · 입력칸 6px, 안내 상자 8px ---------- */
+html body .ph-wrap :is(button, .ph-btn, .c2-live, .c2-q, .ph-mini, .cn-mini, input:not([type="checkbox"]):not([type="radio"]), select, textarea, .r13-up > summary, .ph-add > summary, .off-save, .c2-tool, .v13-addbtn, .s14-tools > a, .h14-today, [role="tab"]):not(#_) { border-radius: 6px !important; }
+html body .ph-wrap :is(.l13-tabs, .s14-views, .ph-hubnav, .s13-days, .s13-t) :is(button, a):not(#_):not(#_) { border-radius: 0 !important; }
+html body .ph-wrap .s13-grid:not(#_), html body .ph-wrap .ph-me-av:not(#_) { border-radius: 6px !important; overflow: hidden; }
+html body .ph-wrap :is(.lu-av, .ph-avatar, .pchip-av):not(#_) { border-radius: 5px !important; }
+
+/* 바닥글 — 올해 표어 + 모자이크 띠 */
+html body .ph-footer { border-top: 0 !important; margin-top: 40px; }
+html body .ph-footer::before { display: none !important; }
+html body .ph-footer .tag { font-family: 'MaruBuri', serif; font-weight: 700; color: #1B4A8F; }
+html body .ph-wrap.ph-wrap { padding-bottom: 0 !important; }
+html body .ph-wrap.ph-wrap::after { content: ''; display: block; height: 22px; margin: 12px calc(50% - 50vw) 0; border-top: 2px solid var(--g50); background: #16306B url('../img/mosaic-deep.webp') -200px -40px / 1650px auto; }
+@media print { html body .ph-wrap.ph-wrap::after { display: none; } }
+
+/* 컴퓨터 두 단 — 상자가 없어진 만큼 두 단 사이를 넓히고 윗줄을 맞춤 */
+@media (min-width: 1100px) {
+  html body #ph-tabbody:has(> .h14-card) { grid-template-columns: minmax(0, 1fr) 380px; column-gap: 36px; }
+  html body #ph-tabbody:has(> .h14-card) > .h14-notice { margin-top: 0; }
+  html body #ph-tabbody:has(> .h14-card) > .hm-intro { margin-top: 32px; }
+}
+@media (min-width: 900px) {
+  html body .ph-wrap.ph-wrap:has(.dh) #ph-tabbody:has(> .c2-card), html body .ph-wrap.ph-wrap:has(.dh) #ph-tabbody .pc-target:not([hidden]) { column-gap: 36px !important; }
+  html body .ph-wrap:has(.dh) :is(#ph-tabbody, .pc-target) > .ph-card.lu-card.lu-card.lu-card.lu-card { margin-top: 26px !important; }
+}
