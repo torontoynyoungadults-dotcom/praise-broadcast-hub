@@ -156,13 +156,18 @@ html body .ph-wrap :is(.l13-tabs, .s14-views, .ph-hubnav, .s13-days, .s13-t) :is
 html body .ph-wrap .s13-grid:not(#_), html body .ph-wrap .ph-me-av:not(#_) { border-radius: 6px !important; overflow: hidden; }
 html body .ph-wrap :is(.lu-av, .ph-avatar, .pchip-av):not(#_) { border-radius: 5px !important; }
 
-/* 바닥글 — 올해 표어 + 모자이크 띠 */
-html body .ph-footer { border-top: 0 !important; margin-top: 40px; }
+/* 바닥글 — 교회 로고 · 연락처, 맨 아래는 주보 표지를 뒤집은 모자이크 위 흰 50주년 로고 · 표어 */
+html body .ph-footer { border-top: 0 !important; margin-top: 40px; padding-bottom: 22px; }
 html body .ph-footer::before { display: none !important; }
-html body .ph-footer .tag { font-family: 'MaruBuri', serif; font-weight: 700; color: #1B4A8F; }
 html body .ph-wrap.ph-wrap { padding-bottom: 0 !important; }
-html body .ph-wrap.ph-wrap::after { content: ''; display: block; height: 22px; margin: 12px calc(50% - 50vw) 0; border-top: 2px solid var(--g50); background: #16306B url('../img/mosaic-deep.webp') -200px -40px / 1650px auto; }
-@media print { html body .ph-wrap.ph-wrap::after { display: none; } }
+.ph-foot50 { margin: 0 calc(50% - 50vw); min-height: 218px; box-sizing: border-box; padding: 48px 16px calc(26px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; text-align: center; color: #FFFFFF;
+  background: #1D3C7C linear-gradient(#FFFFFF, rgba(255,255,255,0) 46px); background-image: linear-gradient(#FFFFFF, rgba(255,255,255,0) 46px), radial-gradient(260px 120px at 50% 58%, rgba(10,26,64,.78), rgba(10,26,64,.55) 55%, rgba(10,26,64,0)), linear-gradient(rgba(10,26,64,.5), rgba(10,26,64,.5)), url('../img/mosaic-foot.webp');
+  background-size: auto, auto, auto, 1190px auto; background-position: 0 0, 0 0, 0 0, -300px 0; background-repeat: no-repeat, no-repeat, no-repeat, repeat-x; }
+.ph-foot50 img { width: 146px; height: auto; display: block; margin-bottom: 12px; }
+.ph-foot50 b { font-family: 'MaruBuri', serif; font-weight: 700; font-size: 17px; line-height: 1.4; word-break: keep-all; }
+.ph-foot50 small { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 14px; line-height: 1.5; letter-spacing: .14em; color: #F8E6BC; }
+@media (min-width: 900px) { .ph-foot50 { background-size: auto, auto, auto, max(1400px, 100vw) auto; background-position: 0 0, 0 0, 0 0, 50% 0; } }
+@media print { .ph-foot50 { display: none; } }
 
 /* 컴퓨터 두 단 — 상자가 없어진 만큼 두 단 사이를 넓히고 윗줄을 맞춤 */
 @media (min-width: 1100px) {
@@ -174,3 +179,8 @@ html body .ph-wrap.ph-wrap::after { content: ''; display: block; height: 22px; m
   html body .ph-wrap.ph-wrap:has(.dh) #ph-tabbody:has(> .c2-card), html body .ph-wrap.ph-wrap:has(.dh) #ph-tabbody .pc-target:not([hidden]) { column-gap: 36px !important; }
   html body .ph-wrap:has(.dh) :is(#ph-tabbody, .pc-target) > .ph-card.lu-card.lu-card.lu-card.lu-card { margin-top: 26px !important; }
 }
+/* 내용이 짧은 화면에서도 모자이크가 화면 맨 아래에 붙게 */
+html body .ph-wrap.ph-wrap { min-height: 100vh; min-height: 100dvh; }
+.ph-foot50 { position: sticky; top: 100vh; }
+.ph-foot-dot { font-style: normal; }
+@media (max-width: 480px) { .ph-foot-dot { display: block; height: 0; overflow: hidden; } }
