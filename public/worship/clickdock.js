@@ -142,6 +142,9 @@
       /* BPM 숫자만 — 악보 구석의 작은 글씨. 누름은 모두 악보로 지나감 */
       '.cd-mini{position:absolute;z-index:25;display:flex;align-items:baseline;gap:.22em;padding:.22em .5em;border-radius:.55em;background:rgba(255,255,255,.8);color:#1b1f24;box-shadow:0 0 0 1px rgba(15,23,42,.08);font:700 13px/1.15 Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;pointer-events:none;user-select:none;-webkit-user-select:none}' +
       '.cd-mini[hidden]{display:none!important}.cd-mini b{font-weight:800}.cd-mini small{font-size:max(9px,.42em);font-weight:700;opacity:.62}' +
+      /* 클릭이 켜져 있으면 박자에 맞춰 깜빡 — 첫 박은 진하게, 나머지는 연하게 */
+      '.cd-mini{overflow:hidden}.cd-mini::before{content:"";position:absolute;inset:0;background:var(--ak-go,#E8692F);opacity:0;transition:opacity .12s ease-out}.cd-mini>*{position:relative}' +
+      '.cd-mini.hit::before{opacity:.38;transition:none}.cd-mini.hit.b0::before{opacity:1}.cd-mini.hit.b0{color:var(--ak-go-ink,#fff)}' +
       '.cd-size{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--lg-sub,#A9ABB6)}.cd-size input{flex:1 1 auto;min-width:0;width:auto;height:44px;margin:0;padding:0;background:transparent;accent-color:var(--lg-a,#CFAE6E);cursor:pointer;touch-action:none}.cd-szbox{display:flex;justify-content:center;align-items:center;height:80px;margin-top:8px}.cd-szbox .cd-mini{position:static}' +
       /* 설정 창 */
       '.cd-back{position:absolute;inset:0;z-index:70;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:16px}' +
@@ -233,6 +236,10 @@
       var i = e && e.beat >= 0 ? e.beat : 0, ds = beatsEl.children;
       for (var k = 0; k < ds.length; k++) ds[k].className = k === i ? (k === 0 ? 'on b0' : 'on') : '';
       go.classList.toggle('b0', i === 0);
+      if (!mini.hidden) {
+        mini.classList.toggle('b0', i === 0); mini.classList.add('hit');
+        clearTimeout(beat.m); beat.m = setTimeout(function () { mini.classList.remove('hit', 'b0'); }, Math.min(130, Math.round(27000 / (cur() || 120))));      // 빠른 곡에서도 박 사이가 비어 보이게
+      }
       clearTimeout(beat.t); beat.t = setTimeout(function () { go.classList.remove('b0'); }, 140);
     }
 
